@@ -30,7 +30,7 @@ jobs:
     runs-on: ${{ matrix.on }}
     steps:
       - uses: actions/checkout@v4
-      - run: brew install --formula dylibbundler sdl2 sdl12-compat physfs glew libogg mpg123 flac fluid-synth
+      - run: brew install --formula dylibbundler sdl2 sdl12-compat physfs glew libogg mpg123 flac fluid-synth readline
       - run: bash tool/package-mac.sh
       - run: tar cf ${{ matrix.kind }}.tar -C build-mac "D1 Warpdrive.app"
       - uses: actions/upload-artifact@v4

@@ -4,7 +4,7 @@
 # or makes one for both kinds out of two of those, and packs it for players: build-mac/D1-Warpdrive-Mac.zip
 #   tool/package-mac.sh <Intel's .app> <Apple silicon's .app>
 # .github/workflows/package.yml does all three. Needs brew's dylibbundler sdl2 sdl12-compat physfs glew libogg mpg123 flac
-# fluid-synth.
+# fluid-synth readline.
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=$root/build-mac
@@ -37,6 +37,7 @@ if [ $# = 2 ]; then
     exit
 fi
 
+export PKG_CONFIG_PATH=$(brew --prefix)/opt/readline/lib/pkgconfig # fluid-synth asks for it, and brew keeps it apart
 export CPATH=$(brew --prefix)/include LIBRARY_PATH=$(brew --prefix)/lib # SDL_mixer doesn't look there by itself
 cmake -S "$root/d1" -B "$out/d1" -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build "$out/d1" -j"$(sysctl -n hw.ncpu)"
