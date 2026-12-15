@@ -31,12 +31,6 @@ You need your own Descent 1, from [GOG](https://www.gog.com/en/game/descent) or 
 | **C** | Fire the blue portal |
 | **V** | Fire the orange portal |
 
-**Get your friends in:** everyone needs Warpdrive.
-
-- **Host:** Multiplayer > Host Game.
-- **Join on the same network:** Multiplayer > Find LAN/Online Games.
-- **Join over the internet:** Multiplayer > Join Game Manually, and type the host's IP address. The host forwards UDP port 42424 on their router.
-
 ## Watch your back
 
 Portals show you the other side, live. Spot someone in there? Shoot them through it.
@@ -53,7 +47,6 @@ Yes, you can watch yourself, too:
 ## Good to know
 
 - **Other keys, mouse or joystick:** Options > Controls > Customize, then **Fire portal 1** and **Fire portal 2**.
-- **Your own maps:** put them in a `missions` folder where your Descent 1 is. Ones already there just show up.
 - **No installer, please:** here's a [zip for Windows](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Windows.zip).
 - **Runs on:** Windows 10, macOS 11, or a 64-bit Linux from 2022, or newer.
 
