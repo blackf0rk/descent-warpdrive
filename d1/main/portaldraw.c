@@ -79,6 +79,11 @@ typedef struct portal_view
 static struct { portal at; fix64 start; } Flashes[MAX_FLASHES];
 static int Next_flash;
 
+#define MAX_SPLASHES    4
+#define SPLASH_TIME     0.35f
+static struct { vms_vector pos, norm; fix64 start; int end, on; } Splashes[MAX_SPLASHES]; // where bolts have hit
+static int Next_splash;
+
 static const float Hue[PORTAL_ENDS][3] = { { 0.20f, 0.52f, 1.0f }, { 1.0f, 0.34f, 0.02f } };
 static const float Hot[2][3] = { { 0.55f, 0.90f, 1.0f }, { 1.0f, 0.78f, 0.25f } }; // where it's hottest
 
@@ -105,6 +110,17 @@ void portal_flash_at(const portal *p)
 void portal_flashes_clear(void)
 {
 	memset(Flashes, 0, sizeof(Flashes));
+	memset(Splashes, 0, sizeof(Splashes));
+}
+
+void portal_splash_at(const vms_vector *pos, const vms_vector *norm, int end)
+{
+	Splashes[Next_splash].pos = *pos;
+	Splashes[Next_splash].norm = *norm;
+	Splashes[Next_splash].start = GameTime64;
+	Splashes[Next_splash].end = end;
+	Splashes[Next_splash].on = 1;
+	Next_splash = (Next_splash + 1) % MAX_SPLASHES;
 }
 
 static float since(fix64 t)
@@ -122,7 +138,7 @@ static float ease(float t)
 // ---------------------------------------------------------------------------------------------------------------------
 // Textures
 
-enum { TEX_PLASMA, TEX_STREAM, TEX_SCORCH, N_TEX };
+enum { TEX_PLASMA, TEX_STREAM, TEX_SCORCH, TEX_GLOW, N_TEX };
 static grs_bitmap *Tex[N_TEX];
 
 static unsigned noise(int x, int y, int seed)
@@ -173,6 +189,17 @@ static void make_textures(void)
 			v = v < 8 ? 8 : v > 63 ? 63 : v;
 
 			dot(Tex[TEX_STREAM], x, y, v, v, v);
+		}
+
+	// A ball of light
+	Tex[TEX_GLOW] = gr_create_bitmap(32, 32);
+	for (y = 0; y < 32; y++)
+		for (x = 0; x < 32; x++)
+		{
+			float dx = (x - 15.5f) / 15.5f, dy = (y - 15.5f) / 15.5f, d = 1 - sqrtf(dx * dx + dy * dy);
+			int v = d <= 0 ? 0 : (int)(63 * d * d + 0.5f);
+
+			dot(Tex[TEX_GLOW], x, y, v, v, v);
 		}
 
 	// Char, thinning out into specks the way the game's own textures do it, with the wall showing in between
@@ -469,6 +496,113 @@ static void draw_spill(const portal *p, int end, float scale, float surge)
 	gr_settransblend(GR_FADE_OFF, GR_BLEND_NORMAL);
 }
 
+// A ball of light this big, facing the eye. turn: how far round it is.
+static void glow(const portal_view *v, const vms_vector *at, float size, float turn, const float *hue, float bright)
+{
+	g3s_point pt[4], *list[4];
+	g3s_uvl uv[4];
+	g3s_lrgb light[4];
+	ubyte off = 0xff;
+	int k;
+
+	for (k = 0; k < 4; k++)
+	{
+		float a = turn + 0.7853982f + k * 1.5707963f;
+		vms_vector c = *at;
+
+		vm_vec_scale_add2(&c, &v->orient.rvec, fl2f(cosf(a) * size * 1.41421f));
+		vm_vec_scale_add2(&c, &v->orient.uvec, fl2f(-sinf(a) * size * 1.41421f)); // clockwise, as seen
+		off &= g3_rotate_point(&pt[k], &c);
+		list[k] = &pt[k];
+		set_uv(&uv[k], k == 0 || k == 3 ? 0.98f : 0.02f, k < 2 ? 0.02f : 0.98f);
+		set_light(&light[k], hue[0] * bright, hue[1] * bright, hue[2] * bright);
+	}
+	if (!off)
+		g3_draw_tmap(4, list, uv, light, Tex[TEX_GLOW]);
+}
+
+#define TAIL_LENGTH 9.0f
+
+// Portals on their way to a wall, and where they've hit one
+static void draw_bolts(const portal_view *v, int depth_buffer, int eye_seg)
+{
+	float t = f2fl((fix)(GameTime64 % (F1_0*1000)));
+	int i, k;
+
+#ifdef OGL
+	glDisable(GL_CULL_FACE);
+	glDepthMask(GL_FALSE);
+#endif
+	gr_settransblend(GR_FADE_OFF, GR_BLEND_ADDITIVE_C);
+	for (i = 0; i < PORTAL_BOLTS; i++)
+	{
+		const portal_bolt *b = &Portal_bolts[i];
+		const float *hue = Hue[b->end], *hot = Hot[b->end];
+		float tail = min(f2fl(b->tail), TAIL_LENGTH), beat = 1 + 0.12f * sinf(t * 47);
+
+		if (!b->active || (!depth_buffer && !portal_clear_line(&v->eye, eye_seg, &b->pos)))
+			continue;
+		// The tail winds round the line it's flying, like the plasma it'll be
+		for (k = 14; k > 0; k--)
+		{
+			float back = tail * k / 14, thin = 1 - (float)k / 15, a = back * 1.1f - t * 26;
+			vms_vector at, side;
+
+			vm_vec_scale_add(&at, &b->pos, &b->dir, fl2f(-back));
+			vm_vec_cross(&side, (vms_vector *)&b->dir, (vms_vector *)&b->up);
+			vm_vec_scale_add2(&at, &side, fl2f(0.45f * thin * cosf(a)));
+			vm_vec_scale_add2(&at, &b->up, fl2f(0.45f * thin * sinf(a)));
+			glow(v, &at, 0.25f + 0.65f * thin, a, hue, 0.5f * thin);
+		}
+		glow(v, &b->pos, 1.9f * beat, t * 9, hue, 0.9f);
+		glow(v, &b->pos, 1.0f, -t * 13, hue, 1);
+		glow(v, &b->pos, 0.5f * beat, t * 5, hot, 0.9f);
+	}
+	for (i = 0; i < MAX_SPLASHES; i++)
+	{
+		float age = since(Splashes[i].start) / SPLASH_TIME, left = 1 - age;
+		const float *hue = Hue[Splashes[i].end], *hot = Hot[Splashes[i].end];
+		vms_vector at;
+		vms_matrix m;
+
+		if (!Splashes[i].on)
+			continue;
+		if (age >= 1)
+		{
+			Splashes[i].on = 0;
+			continue;
+		}
+		vm_vec_scale_add(&at, &Splashes[i].pos, &Splashes[i].norm, F1_0);
+		if (!depth_buffer && !portal_clear_line(&v->eye, eye_seg, &at))
+			continue;
+		glow(v, &at, 2 + 4 * ease(age), age * 2, hue, left);
+		glow(v, &at, 1.2f * left + 0.2f, 0, hot, left * 0.7f);
+		// Bits of it, thrown off along the wall
+		vm_vector_2_matrix(&m, &Splashes[i].norm, NULL, NULL);
+		for (k = 0; k < 10; k++)
+		{
+			float a = k * 0.628f + rnd(k, i) * 0.6f, far_off = ease(age) * (4 + 4 * rnd(k, 7)), up = (1 + 2 * rnd(k, 3)) * age * (1 - age) * 3;
+			vms_vector bit = Splashes[i].pos;
+
+			vm_vec_scale_add2(&bit, &m.rvec, fl2f(cosf(a) * far_off));
+			vm_vec_scale_add2(&bit, &m.uvec, fl2f(sinf(a) * far_off));
+			vm_vec_scale_add2(&bit, &m.fvec, fl2f(0.4f + up));
+			glow(v, &bit, 0.6f * left + 0.1f, a, hue, left);
+		}
+	}
+	gr_settransblend(GR_FADE_OFF, GR_BLEND_NORMAL);
+#ifdef OGL
+	glDepthMask(GL_TRUE);
+	glEnable(GL_CULL_FACE);
+#endif
+}
+
+// What they light up on the way: r, g, b. lighting.c
+void portal_bolt_light(const portal_bolt *b, g3s_lrgb *light)
+{
+	set_light(light, Hue[b->end][0] * 1.6f, Hue[b->end][1] * 1.6f, Hue[b->end][2] * 1.6f);
+}
+
 // The flash of a ship going through: the one the game has for a ship appearing, but lying flat on the wall the portal's
 // in. As an object it would be turned to face whoever's looking.
 static void draw_flashes(const portal_view *v, int depth_buffer, int eye_seg)
@@ -689,6 +823,7 @@ static void draw_through(const portal *p, const portal *out, portal_view *v, con
 	render_extra_view(&w.eye, segs, n, w.left, w.top, w.right, w.bot);
 	draw_portals(&w, base, depth + 1, 1, 1);
 	draw_flashes(&w, 1, segs[0]);
+	draw_bolts(&w, 1, segs[0]);
 
 	// Put the hole itself back in the depth buffer, and unmark it
 	set_view(v);
@@ -765,6 +900,10 @@ void portals_render(void)
 
 	for (e = 0; e < MAX_FLASHES; e++)
 		flashing |= Flashes[e].at.active;
+	for (e = 0; e < PORTAL_BOLTS; e++)
+		flashing |= Portal_bolts[e].active;
+	for (e = 0; e < MAX_SPLASHES; e++)
+		flashing |= Splashes[e].on;
 	for (e = 0; e < PORTAL_ENDS && Newdemo_state != ND_STATE_PLAYBACK && !is_observer() && Viewer == ConsoleObject; e++)
 	{
 		const portal *p = portal_get(Player_num, e);
@@ -776,6 +915,7 @@ void portals_render(void)
 	}
 	if (!any && !flashing)
 		return;
+	make_textures();
 
 	v.eye = View_position;
 	v.orient = Unscaled_matrix;
@@ -820,7 +960,6 @@ void portals_render(void)
 		QueryPerformanceFrequency(&hz);
 		QueryPerformanceCounter(&t0);
 #endif
-		make_textures();
 		draw_portals(&v, base, 0, stencil, depth_buffer);
 #ifdef PORTAL_TEST
 		glFinish();
@@ -830,6 +969,7 @@ void portals_render(void)
 #endif
 	}
 	draw_flashes(&v, depth_buffer, Viewer->segnum);
+	draw_bolts(&v, depth_buffer, Viewer->segnum);
 
 	Newdemo_state = demo;
 	memcpy(Ordered_rendered_object_list, list, sizeof(list));

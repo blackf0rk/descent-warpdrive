@@ -5,6 +5,8 @@
  *                         all over the level and flies through each
  *   -portal_test join     joins it, and when the host has finished flies through the host's
  *   -portal_test solo     the same as host, alone in a single-player game
+ *   -portal_test fire     fires five portals, one at a time, to listen to
+ *   -portal_test shots    fires every weapon at portals, alone
  * What happens goes to ptest.txt, in the folder it was started in.
  */
 
@@ -37,12 +39,19 @@
 #include "multi.h"
 #include "net_udp.h"
 #include "portal.h"
+#include "laser.h"
+#include "weapon.h"
+#include "robot.h"
+#include "fireball.h"
+#include "polyobj.h"
 
 int net_udp_setup_game(void);
+int find_homing_object_complete(vms_vector *curpos, object *tracker, int track_obj_type1, int track_obj_type2);
 void net_udp_manual_join_game(void);
 
-#define HOST_TRIALS 100
-#define JOIN_TRIALS 40
+#define QUICK       (GameArg.PortalQuick) // two games: straight to the shooting
+#define HOST_TRIALS (QUICK ? 3 : strcmp(role(), "solo") ? 100 : 400) // alone, there's time for more
+#define JOIN_TRIALS (QUICK ? 2 : 40)
 
 static int Trial, Passed, Failed, Refused, State, Warps_before, Done, Shots, In_end;
 static fix64 State_time;
@@ -120,7 +129,7 @@ void portaltest_start(void)
 		pt_log("PTEST FAIL no mission %s\n", GameArg.PortalMission);
 		return;
 	}
-	if (!strcmp(role(), "solo") || !strcmp(role(), "show"))
+	if (!strcmp(role(), "solo") || !strcmp(role(), "show") || !strcmp(role(), "shots") || !strcmp(role(), "fire"))
 	{
 		Difficulty_level = 0;
 		StartNewGame(1);
@@ -217,7 +226,7 @@ void portaltest_wall(int seg, int side, const vms_vector *norm)
 	vms_vector off, meet;
 	fix f, in;
 
-	if (State != 1 || Touched[0])
+	if ((State != 1 && State != 2) || Touched[0])
 		return;
 	vm_vec_sub(&off, &ConsoleObject->pos, &p->pos);
 	f = vm_vec_dot(&off, (vms_vector *)&p->orient.fvec);
@@ -228,6 +237,8 @@ void portaltest_wall(int seg, int side, const vms_vector *norm)
 }
 
 // The ship in front of an end, somewhere off its middle, flying at it at an angle
+static int room(const vms_vector *from, int seg, const vms_vector *to, fix rad);
+
 static int line_up(const portal *p)
 {
 	vms_vector pos, v, up;
@@ -256,6 +267,14 @@ static int line_up(const portal *p)
 		seg = find_point_seg(&pos, p->seg);
 		if (seg == -1 || point_near_wall(&pos, seg, ConsoleObject->size))
 			return 0;
+		// With nothing for the ship to scrape on the way there
+		{
+			vms_vector near_it;
+
+			vm_vec_scale_add(&near_it, &pos, &v, fl2f((dist - f2fl(ConsoleObject->size) - 0.9f) / (60 * cosf(off))));
+			if (!room(&pos, seg, &near_it, ConsoleObject->size))
+				return 0;
+		}
 		put_ship(&pos, seg);
 	}
 	ConsoleObject->mtype.phys_info.velocity = v;
@@ -332,6 +351,7 @@ static void check_arrival(const portal *in, const portal *out)
 		Failed++;
 		pt_log("PTEST FAIL trial %d dist %.1f ahead %.1f facing %.2f speed %.1f->%.1f inside %d stuck %d, longest frame %.3f, this one %.3f\n", Trial,
 			f2fl(dist), f2fl(ahead), f2fl(vm_vec_dot(&facing, &v)), f2fl(Speed_crossing), f2fl(speed), inside, stuck, f2fl(Longest), f2fl(FrameTime));
+		pt_log("PTEST note trial %d: through %d times so far; once out, %s\n", Trial, Portal_warps - Warps_before, Touched[0] ? Touched : "touched nothing");
 	}
 }
 
@@ -433,6 +453,8 @@ static int trials(int pnum, int n, int place)
 			pt_log("PTEST %s trial %d: speed %.1f->%.1f crossing\n", Hit_num ? "note" : "FAIL", Trial, f2fl(Speed_before), f2fl(Speed_crossing));
 		State_time = GameTime64;
 		State = 2;
+		Touched[0] = 0;
+		Trial_in = out;
 	}
 	else if (GameTime64 > State_time + F1_0*2)
 	{
@@ -652,6 +674,464 @@ static void show(void)
 	from = GameTime64;
 }
 
+// Every weapon, at portals from all angles: those on line for the opening go through and on along it, those that aren't
+// hit the wall, and one fired with the ship's nose in a portal starts from the other end
+#define SHOTS_EACH 8
+
+static int Shot, Shot_sig, Shot_crossed, Blobs_crossed;
+static vms_vector Shot_vel, Shot_want, Shot_at, Shot_out, Shot_went;
+
+void portaltest_shot_crossed(object *obj)
+{
+	if (obj->id == PLAYER_SMART_HOMING_ID)
+		Blobs_crossed++;
+	if (obj - Objects != Shot || obj->signature != Shot_sig || Shot_crossed++)
+		return;
+	Shot_out = obj->pos;
+	Shot_went = obj->mtype.phys_info.velocity;
+}
+
+static char Shot_wall[160];
+
+static int Shot_object;
+
+void portaltest_shot_object(object *obj, const object *other)
+{
+	if (obj - Objects != Shot || obj->signature != Shot_sig || Shot_object)
+		return;
+	Shot_object = 1;
+	snprintf(Shot_wall, sizeof(Shot_wall), "hit an object, type %d id %d", other->type, other->id);
+}
+
+void portaltest_shot_wall(object *obj, int seg, int side, const vms_vector *norm)
+{
+	const portal *out = portal_get(Player_num, 1);
+	vms_vector x;
+
+	if (obj - Objects != Shot || obj->signature != Shot_sig || Shot_wall[0])
+		return;
+	vm_vec_sub(&x, &obj->pos, &out->pos);
+	snprintf(Shot_wall, sizeof(Shot_wall), "hit side %d:%d (the far portal's on %d), turned %.0f degrees from it, %.1f off it and %.1f from its middle", seg, side, out->seg,
+		degrees(norm, &out->orient.fvec), f2fl(vm_vec_dot(&x, &out->orient.fvec)), f2fl(vm_vec_mag(&x)));
+}
+
+// Is there room for something this big to go this way?
+static int room(const vms_vector *from, int seg, const vms_vector *to, fix rad)
+{
+	fvi_query fq;
+	fvi_info hit;
+
+	fq.p0 = from;
+	fq.startseg = seg;
+	fq.p1 = to;
+	fq.rad = rad;
+	fq.thisobjnum = ConsoleObject - Objects;
+	fq.ignore_obj_list = NULL;
+	fq.flags = 0;
+	return find_vector_intersection(&fq, &hit) == HIT_NONE;
+}
+
+// Portals fired: does the bolt get to where the crosshairs were, through a portal or not, and open one there?
+static int bolts(void)
+{
+	static int n, going, ok, through, shot, pictures;
+	static fix64 since;
+	static portal want;
+	static float worst, slowest;
+	portal *blue = (portal *)portal_get(Player_num, 0), *orange = (portal *)portal_get(Player_num, 1);
+
+	if (n == 40)
+	{
+		pt_log("PTEST %s bolts: %d of %d opened a portal where the crosshairs were, %d of them through a portal; %.2f units off at worst, %.2f s at most\n",
+			ok == n ? "ok" : "FAIL", ok, n, through, worst, slowest);
+		return 1;
+	}
+	if (!going)
+	{
+		portal was;
+
+		portals_drop_own();
+		if (n % 2) // through the blue one, and it's the orange one that moves
+		{
+			if (!place_somewhere(1) || !place_somewhere(0))
+				return 1;
+			was = *orange;
+			if (!portal_place(1) || !memcmp(&was.pos, &orange->pos, sizeof(was.pos)))
+				return 0;
+			want = *orange;
+			*orange = was;
+		}
+		else
+		{
+			if (!place_somewhere(1))
+				return 1;
+			want = *orange;
+			portals_drop_own();
+		}
+		portal_fire(1);
+		since = GameTime64;
+		going = 1;
+		shot = 0;
+		return 0;
+	}
+	vm_vec_zero(&ConsoleObject->mtype.phys_info.velocity);
+	if (Portal_bolts[0].active)
+	{
+		if (!shot && pictures < 10 && Portal_bolts[0].gone > F1_0*(6 + pictures * 3))
+		{
+			save_screen_shot(1);
+			shot = 1;
+			pictures++;
+		}
+		if (GameTime64 < since + F1_0*6)
+			return 0;
+	}
+	else if (shot == 1 && GameTime64 < since + F1_0*6) // and one of it landing
+	{
+		save_screen_shot(1);
+		shot = 2;
+		return 0;
+	}
+	{
+		float off = f2fl(vm_vec_dist(&orange->pos, &want.pos));
+
+		worst = max(worst, off);
+		slowest = max(slowest, f2fl((fix)(GameTime64 - since)));
+		if (orange->active && off < 0.5f)
+		{
+			ok++;
+			through += n % 2;
+		}
+		else
+			pt_log("PTEST FAIL bolt %d: %s, %.2f from where it should be\n", n, orange->active ? "there's a portal" : "no portal", off);
+	}
+	going = 0;
+	n++;
+	return 0;
+}
+
+// Homing things, with something to hit that's only in sight through a portal, and not straight ahead
+static int seekers(void)
+{
+	static const struct { int id; const char *name; } kinds[] = { { HOMING_ID, "homing missile" }, { MEGA_ID, "mega missile" }, { PLAYER_SMART_HOMING_ID, "smart blob" }, { SMART_ID, "smart missile's blobs" } };
+	static int kind, n, going, robot = -1, hits, turned, blobs, aimed, crossed;
+	static fix64 since;
+	static float least;
+	const portal *in = portal_get(Player_num, 0), *out = portal_get(Player_num, 1);
+	vms_vector pos, at, v, near_out;
+	int seg, at_seg, i, d;
+
+	if (kind == (int)(sizeof(kinds) / sizeof(*kinds)))
+		return 1;
+	if (!going)
+	{
+		if (robot != -1)
+			obj_delete(robot);
+		robot = -1;
+		if (!place_somewhere(0) || !place_somewhere(1))
+			return 1;
+		park();
+		d = 18 + (d_rand() >> 11);
+		vm_vec_scale_add(&pos, &in->pos, &in->orient.fvec, d * F1_0);
+		vm_vec_scale_add(&at, &out->pos, &out->orient.fvec, F1_0*20);
+		vm_vec_scale_add2(&at, &out->orient.rvec, F1_0 * (n & 1 ? 7 : -7));
+		vm_vec_scale_add(&near_out, &out->pos, &out->orient.fvec, F1_0*6);
+		vm_vec_scale_add(&v, &in->pos, &in->orient.fvec, F1_0*2);
+		if ((seg = find_point_seg(&pos, in->seg)) == -1 || (at_seg = find_point_seg(&at, out->seg)) == -1 || point_near_wall(&at, at_seg, F1_0*6) ||
+			!room(&pos, seg, &v, F1_0*3/2) || find_point_seg(&near_out, out->seg) == -1 || !room(&near_out, find_point_seg(&near_out, out->seg), &at, F1_0*4) ||
+			room(&pos, seg, &at, 0))
+			return 0;
+		robot = obj_create(OBJ_ROBOT, 0, at_seg, &at, &vmd_identity_matrix, F1_0*4, CT_NONE, MT_NONE, RT_POLYOBJ);
+		if (robot < 0)
+			return 0;
+		Objects[robot].rtype.pobj_info.model_num = Robot_info[0].model_num;
+		Objects[robot].shields = F1_0*10000;
+		vm_vec_copy_scale(&v, &in->orient.fvec, -F1_0);
+		Shot = Laser_create_new(&v, &pos, seg, ConsoleObject - Objects, kinds[kind].id, 0);
+		if (Shot < 0)
+			return 0;
+		Shot_sig = Objects[Shot].signature;
+		Shot_crossed = Blobs_crossed = 0;
+		if (Weapon_info[kinds[kind].id].homing_flag)
+			Objects[Shot].ctype.laser_info.track_goal = find_homing_object_complete(&pos, &Objects[Shot], OBJ_ROBOT, -1); // as one fired in a netgame
+		portal_map_dir(&Shot_want, &v, in, out);
+		if (kinds[kind].id == SMART_ID)
+		{
+			create_smart_children(&Objects[Shot], 6);
+			obj_delete(Shot);
+			for (i = 0; i <= Highest_object_index; i++)
+				if (Objects[i].type == OBJ_WEAPON && Objects[i].id == PLAYER_SMART_HOMING_ID && Objects[i].lifeleft > 0)
+				{
+					blobs++;
+					aimed += Objects[i].ctype.laser_info.track_goal == robot;
+				}
+		}
+		since = GameTime64;
+		going = 1;
+		return 0;
+	}
+	if (GameTime64 < since + F1_0*3 && Objects[robot].shields == F1_0*10000)
+		return 0;
+	if (kinds[kind].id == SMART_ID && GameTime64 < since + F1_0*3) // all of them
+		return 0;
+	going = 0;
+	if (kinds[kind].id == SMART_ID)
+	{
+		crossed += Blobs_crossed;
+		if (Objects[robot].shields < F1_0*10000)
+			hits++;
+		else
+			pt_log("PTEST note %s %d: %d went through, none hit\n", kinds[kind].name, n, Blobs_crossed);
+	}
+	else
+	{
+		float turn = Shot_crossed ? degrees(&Shot_want, &Shot_went) : 0;
+
+		turned += turn > 3;
+		if (Objects[robot].shields < F1_0*10000)
+			hits++;
+		else
+			pt_log("PTEST note %s %d: %s, having turned %.1f degrees, and missed\n", kinds[kind].name, n, Shot_crossed ? "went through" : "never went through", turn);
+	}
+	for (i = 0; i <= Highest_object_index; i++)
+		if (Objects[i].type == OBJ_WEAPON)
+			Objects[i].flags |= OF_SHOULD_BE_DEAD;
+	if (++n == 12)
+	{
+		if (kinds[kind].id == SMART_ID)
+			pt_log("PTEST %s %s: %d of %d sent at a target only in sight through a portal, %d went through; it was hit %d times of %d\n", hits >= 10 && aimed == blobs ? "ok" : "FAIL", kinds[kind].name, aimed, blobs, crossed, hits, n);
+		else
+			pt_log("PTEST %s %s: %d of %d turned toward a target only in sight through a portal before going in, %d hit it\n", hits >= 10 && turned >= 10 ? "ok" : "FAIL", kinds[kind].name, turned, n, hits);
+		kind++;
+		n = hits = turned = 0;
+	}
+	return 0;
+}
+
+static int shots(void)
+{
+	static const struct { int id; const char *name; } kinds[] = { { 0, "laser 1" }, { 3, "laser 4" }, { VULCAN_ID, "vulcan" }, { SPREADFIRE_ID, "spreadfire" },
+		{ PLASMA_ID, "plasma" }, { FUSION_ID, "fusion" }, { CONCUSSION_ID, "concussion" }, { HOMING_ID, "homing" }, { SMART_ID, "smart" }, { MEGA_ID, "mega" }, { FLARE_ID, "flare" } };
+	static int kind, n, going, hit, miss, through, beside, worst_n, noses, nose_ok, tries;
+	static fix64 since;
+	static float worst_dir, worst_line;
+	static fix farthest;
+	static int wants;
+	const portal *in = portal_get(Player_num, 0), *out = portal_get(Player_num, 1);
+	object *o = &Objects[Shot];
+	vms_vector v, side, aim, pos, x;
+	float off, round, lateral, a, b;
+	int seg;
+
+	if (kind == (int)(sizeof(kinds) / sizeof(*kinds)))
+	{
+		// The nose of the ship in one, firing
+		if (noses == 40)
+		{
+			pt_log("PTEST %s nose in a portal: %d of %d shots came out of the other\n", nose_ok == noses ? "ok" : "FAIL", nose_ok, noses);
+			noses++;
+		}
+		if (noses > 40)
+		{
+			static int stage;
+
+			if (stage == 0 && bolts())
+				stage = 1;
+			else if (stage == 1 && seekers())
+				stage = 2;
+			if (stage < 2)
+				return 0;
+			pt_log("PTEST solo done\n");
+			return 1;
+		}
+		if (!place_somewhere(0) || !place_somewhere(1))
+			return 1;
+		vm_vec_scale_add(&pos, &in->pos, &in->orient.fvec, F1_0 + d_rand() * 2);
+		vm_vec_scale_add2(&pos, &in->orient.rvec, (d_rand() - 16384) * 3);
+		if ((seg = find_point_seg(&pos, in->seg)) == -1)
+			return 0;
+		put_ship(&pos, seg);
+		vm_vec_copy_scale(&v, &in->orient.fvec, -F1_0);
+		vm_vector_2_matrix(&ConsoleObject->orient, &v, (vms_vector *)&in->orient.uvec, NULL);
+		Player_fired_laser_this_frame = -1;
+		Laser_player_fire(ConsoleObject, 0, noses & 1, 0, 0, ConsoleObject->orient.fvec);
+		noses++;
+		seg = Player_fired_laser_this_frame;
+		if (seg >= 0 && Objects[seg].type == OBJ_WEAPON)
+		{
+			vm_vec_sub(&x, &Objects[seg].pos, &in->pos);
+			off = f2fl(vm_vec_dot(&x, &in->orient.fvec));
+			portal_map_dir(&x, &ConsoleObject->orient.fvec, in, out);
+			// Out of the other end already, or this side of the wall still and about to go in
+			if ((vm_vec_dist(&Objects[seg].pos, &out->pos) < F1_0*8 && degrees(&x, &Objects[seg].mtype.phys_info.velocity) < 2) || off > 0.2f)
+				nose_ok++;
+			else
+				pt_log("PTEST FAIL nose shot %d: %.1f off the wall, %.1f from the other end\n", noses, off, f2fl(vm_vec_dist(&Objects[seg].pos, &out->pos)));
+		}
+		else
+			pt_log("PTEST FAIL nose shot %d: no shot\n", noses);
+		return 0;
+	}
+
+	if (!going)
+	{
+		if (!place_somewhere(0) || !place_somewhere(1))
+			return 1;
+		for (tries = 0; tries < 60; tries++)
+		{
+			wants = n % 4 != 3;
+			off = d_rand() / 32767.0f * 1.1f;
+			round = d_rand() / 32767.0f * 6.283f;
+			lateral = wants ? d_rand() / 32767.0f * 4.9f : 5.8f + d_rand() / 32767.0f * 2;
+			a = d_rand() / 32767.0f * 6.283f;
+			vm_vec_copy_scale(&side, &in->orient.rvec, fl2f(lateral * cosf(a)));
+			vm_vec_scale_add2(&side, &in->orient.uvec, fl2f(lateral * sinf(a)));
+			vm_vec_add(&aim, &in->pos, &side);
+			vm_vec_copy_scale(&v, &in->orient.fvec, fl2f(-cosf(off)));
+			vm_vec_scale_add2(&v, &in->orient.rvec, fl2f(sinf(off) * cosf(round)));
+			vm_vec_scale_add2(&v, &in->orient.uvec, fl2f(sinf(off) * sinf(round)));
+			vm_vec_scale_add(&pos, &aim, &v, -F1_0*12);
+			// Nothing else in the way, going in or coming out
+			vm_vec_scale_add(&x, &aim, &v, -F1_0*3/2);
+			if ((seg = find_point_seg(&pos, in->seg)) == -1 || !room(&pos, seg, &x, F1_0))
+				continue;
+			portal_map_dir(&Shot_want, &v, in, out);
+			portal_map_dir(&Shot_at, &side, in, out);
+			vm_vec_add2(&Shot_at, (vms_vector *)&out->pos);
+			if (wants)
+			{
+				vms_vector near_out, far_out;
+				int s2;
+
+				vm_vec_scale_add(&near_out, &Shot_at, &Shot_want, F1_0*3/2);
+				vm_vec_scale_add(&far_out, &Shot_at, &Shot_want, F1_0*8);
+				if ((s2 = find_point_seg(&near_out, out->seg)) == -1 || !room(&near_out, s2, &far_out, F1_0))
+					continue;
+			}
+			break;
+		}
+		if (tries == 60)
+			return 0;
+		Shot = Laser_create_new(&v, &pos, seg, ConsoleObject - Objects, kinds[kind].id, 0);
+		if (Shot < 0)
+			return 0;
+		Shot_sig = Objects[Shot].signature;
+		Shot_vel = Objects[Shot].mtype.phys_info.velocity;
+		Shot_crossed = 0;
+		Shot_wall[0] = 0;
+		Shot_object = 0;
+		farthest = 0;
+		since = GameTime64;
+		going = 1;
+		return 0;
+	}
+
+	// How far out of the other end it got
+	if (Shot_crossed && o->type == OBJ_WEAPON && o->signature == Shot_sig)
+	{
+		vm_vec_sub(&x, &o->pos, &out->pos);
+		farthest = max(farthest, vm_vec_dot(&x, &out->orient.fvec));
+	}
+	if (o->type == OBJ_WEAPON && o->signature == Shot_sig && !(o->flags & OF_SHOULD_BE_DEAD) && farthest < F1_0*3 && GameTime64 < since + F1_0)
+		return 0;
+	going = 0;
+	if (Shot_object) // not what this is about: again
+	{
+		pt_log("PTEST note %s %d: %s\n", kinds[kind].name, n, Shot_wall);
+		return 0;
+	}
+	if (wants)
+	{
+		a = b = 0;
+		if (Shot_crossed)
+		{
+			fix along;
+
+			a = degrees(&Shot_want, &Shot_went);
+			vm_vec_sub(&x, &Shot_out, &Shot_at); // how far off the line it should be on
+			along = vm_vec_dot(&x, &Shot_want);
+			vm_vec_scale_add2(&x, &Shot_want, -along);
+			b = f2fl(vm_vec_mag(&x));
+			worst_dir = max(worst_dir, a);
+			worst_line = max(worst_line, b);
+		}
+		hit++;
+		if (Shot_crossed && a < 2 && b < 0.5f && farthest > F1_0*3/2)
+			through++;
+		else
+			pt_log("PTEST FAIL %s %d: %s, %.1f degrees and %.2f units off its line, got %.1f out; %s\n", kinds[kind].name, n, Shot_crossed ? "went through" : "never went through", a, b, f2fl(farthest), Shot_wall);
+	}
+	else
+	{
+		miss++;
+		if (!Shot_crossed)
+			beside++;
+		else
+			pt_log("PTEST FAIL %s %d: aimed beside it and went through\n", kinds[kind].name, n);
+	}
+	if (o->type == OBJ_WEAPON && o->signature == Shot_sig)
+		o->flags |= OF_SHOULD_BE_DEAD;
+	if (++n == SHOTS_EACH)
+	{
+		pt_log("PTEST %s %s: %d of %d went through, %d of %d beside it hit the wall; at worst %.2f degrees and %.2f units off its line\n",
+			through == hit && beside == miss ? "ok" : "FAIL", kinds[kind].name, through, hit, beside, miss, worst_dir, worst_line);
+		kind++;
+		n = hit = miss = through = beside = 0;
+		worst_dir = worst_line = 0;
+	}
+	return 0;
+}
+
+// Straight out from a portal, looking at it
+static int sit_at(const portal *p, int d)
+{
+	vms_vector pos, back;
+	int seg;
+
+	vm_vec_scale_add(&pos, &p->pos, &p->orient.fvec, d * F1_0);
+	if ((seg = find_point_seg(&pos, p->seg)) == -1)
+		return 0;
+	put_ship(&pos, seg);
+	vm_vec_copy_scale(&back, &p->orient.fvec, -F1_0);
+	vm_vector_2_matrix(&ConsoleObject->orient, &back, (vms_vector *)&p->orient.uvec, NULL);
+	return 1;
+}
+
+static int is_at(const object *o, const portal *p, int d)
+{
+	vms_vector pos;
+
+	vm_vec_scale_add(&pos, &p->pos, &p->orient.fvec, d * F1_0);
+	return vm_vec_dist(&o->pos, &pos) < F1_0*3;
+}
+
+// Where both ships are from the portals, and every shot that's about, once a second
+static void log_shooting(void)
+{
+	static fix64 next;
+	const object *h = &Objects[Players[0].objnum], *j = &Objects[Players[1].objnum];
+	vms_vector a, b;
+	int i;
+
+	if (GameTime64 < next)
+		return;
+	next = GameTime64 + F1_0/2;
+	vm_vec_sub(&a, &h->pos, &portal_get(0, 0)->pos);
+	vm_vec_sub(&b, &j->pos, &portal_get(0, 1)->pos);
+	pt_log("PTEST note %s at %.1f: host %.1f out of %.1f from its end, joiner %.1f out of %.1f from the other, firing %d, energy %.0f, weapon %d, flags %x\n", role(), f2fl((fix)GameTime64),
+		f2fl(vm_vec_dot(&a, &portal_get(0, 0)->orient.fvec)), f2fl(vm_vec_mag(&a)), f2fl(vm_vec_dot(&b, &portal_get(0, 1)->orient.fvec)), f2fl(vm_vec_mag(&b)),
+		Controls.fire_primary_state, f2fl(Players[Player_num].energy), Players[Player_num].primary_weapon, Players[Player_num].flags);
+	for (i = 0; i <= Highest_object_index; i++)
+		if (Objects[i].type == OBJ_WEAPON)
+		{
+			vm_vec_sub(&a, &Objects[i].pos, &portal_get(0, 0)->pos);
+			vm_vec_sub(&b, &Objects[i].pos, &portal_get(0, 1)->pos);
+			pt_log("PTEST note   shot %d id %d: %.1f out of %.1f from end 0, %.1f out of %.1f from end 1, going %.2f out of end 0\n", i, Objects[i].id,
+				f2fl(vm_vec_dot(&a, &portal_get(0, 0)->orient.fvec)), f2fl(vm_vec_mag(&a)), f2fl(vm_vec_dot(&b, &portal_get(0, 1)->orient.fvec)), f2fl(vm_vec_mag(&b)),
+				f2fl(vm_vec_dot(&Objects[i].orient.fvec, &portal_get(0, 0)->orient.fvec)));
+		}
+}
+
 void portaltest_frame(void)
 {
 	static int begun;
@@ -681,7 +1161,30 @@ void portaltest_frame(void)
 	}
 	if (Player_is_dead)
 		return;
+	{
+		static fix before, shot;
+
+		// The joiner's a target, once it has finished: the host shoots it through its portals
+		if (join && Shots == 3)
+		{
+			int aiming = is_at(&Objects[Players[0].objnum], portal_get(0, 0), 8);
+
+			*(aiming ? &shot : &before) += max(F1_0*100 - Players[Player_num].shields, 0);
+			if (!portal_get(0, 0)->active && !portal_get(0, 1)->active)
+				pt_log("PTEST %s join: the host's shots through its portals took %.1f off its shields (%.1f before it fired)\n", shot > F1_0*5 ? "ok" : "FAIL", f2fl(shot), f2fl(before));
+			else
+				sit_at(portal_get(0, 1), 8);
+			log_shooting();
+		}
+	}
 	Players[Player_num].shields = ConsoleObject->shields = F1_0*100;
+	{
+		int i;
+
+		for (i = 0; i <= Highest_object_index; i++) // or it'd all be over
+			if (Objects[i].type == OBJ_CNTRLCEN)
+				Objects[i].shields = F1_0*10000;
+	}
 	if ((Game_mode & GM_MULTI) && Players[other].connected != CONNECT_PLAYING)
 		return;
 	if (GameTime64 < F1_0*3)
@@ -696,6 +1199,35 @@ void portaltest_frame(void)
 	if (!strcmp(role(), "show"))
 	{
 		show();
+		return;
+	}
+
+	if (!strcmp(role(), "fire"))
+	{
+		static int n;
+		static fix64 next;
+
+		if (GameTime64 < next)
+			return;
+		if (n++ == 5)
+		{
+			pt_log("PTEST solo done\n");
+			Done = 1;
+			return;
+		}
+		portals_drop_own();
+		for (next = 0; next < 40; next++)
+			if (place_somewhere(0) && vm_vec_dist(&portal_get(Player_num, 0)->pos, &ConsoleObject->pos) > F1_0*60)
+				break;
+		portals_drop_own();
+		portal_fire(0);
+		pt_log("PTEST fire %d: fired at %.2f\n", n, f2fl((fix)GameTime64));
+		next = GameTime64 + F1_0*4;
+		return;
+	}
+	if (!strcmp(role(), "shots"))
+	{
+		Done = shots();
 		return;
 	}
 
@@ -733,7 +1265,26 @@ void portaltest_frame(void)
 			State_time = GameTime64;
 			park();
 		}
-		else if (Shots == 3 && GameTime64 > State_time + F1_0*100)
+		else if (Shots == 3 && (Game_mode & GM_MULTI))
+		{
+			static fix64 there;
+
+			// Sitting there, that is, not flying by
+			if (!there || (GameTime64 < there + F1_0*3 && !is_at(&Objects[Players[1].objnum], portal_get(Player_num, 1), 8)))
+				there = GameTime64;
+			if (GameTime64 > there + F1_0*3)
+			{
+				sit_at(portal_get(Player_num, 0), 8);
+				Players[Player_num].energy = F1_0*100;
+				Players[Player_num].primary_weapon = LASER_INDEX; // it may have picked up a fusion cannon, that held down never fires
+				if (GameTime64 > there + F1_0*4)
+					Controls.fire_primary_state = 1;
+				log_shooting();
+			}
+			if (GameTime64 > there + F1_0*9)
+				State_time = GameTime64 - F1_0*200;
+		}
+		if (Shots == 3 && GameTime64 > State_time + F1_0*150)
 		{
 			pt_log("PTEST %s saw the other ship jump %d times\n", role(), Other_jumps);
 			Players[Player_num].shields = 0;

@@ -763,6 +763,8 @@ void do_physics_sim(object *obj)
 #ifdef PORTAL_TEST
 				if (obj == ConsoleObject)
 					portaltest_wall(WallHitSeg, WallHitSide, &hit_info.hit_wallnorm);
+				if (obj->type == OBJ_WEAPON)
+					portaltest_shot_wall(obj, WallHitSeg, WallHitSide, &hit_info.hit_wallnorm);
 #endif
 
 				// Find hit speed	
@@ -849,6 +851,7 @@ void do_physics_sim(object *obj)
 #ifdef PORTAL_TEST
 					if (obj == ConsoleObject || &Objects[hit_info.hit_object] == ConsoleObject)
 						portaltest_hit(obj == ConsoleObject ? hit_info.hit_object : objnum);
+					portaltest_shot_object(obj, &Objects[hit_info.hit_object]);
 #endif
 
 				}

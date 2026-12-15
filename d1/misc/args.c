@@ -185,6 +185,7 @@ void ReadCmdArgs(void)
 	GameArg.MplHost			= get_str_arg("-host", NULL);
 	GameArg.PortalD2Dir		= get_str_arg("-d2dir", NULL);
 	GameArg.PortalTest		= get_str_arg("-portal_test", NULL);
+	GameArg.PortalQuick		= FindArg("-portal_quick");
 	GameArg.PortalMission		= get_str_arg("-portal_mission", "CHAOS");
 #ifdef USE_TRACKER
 	GameArg.MplTrackerAddr		= get_str_arg("-tracker_hostaddr", TRACKER_ADDR_DEFAULT);

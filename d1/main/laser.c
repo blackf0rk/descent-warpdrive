@@ -47,6 +47,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "physics.h"
 #include "hudmsg.h"
 #include "playsave.h"
+#include "portal.h"
 
 #define NEWHOMER
 
@@ -486,6 +487,9 @@ int object_to_object_visibility(object *obj1, object *obj2, int trans_type)
 	return 0;
 }
 
+// Where what's being tracked is, or seems to be through a portal: as of the last that was found trackable
+static vms_vector Track_pos;
+
 fix	Min_trackable_dot = 3*(F1_0 - MIN_TRACKABLE_DOT)/4 + MIN_TRACKABLE_DOT; //MIN_TRACKABLE_DOT;
 
 //	-----------------------------------------------------------------------------------------------------------
@@ -527,10 +531,27 @@ int object_is_trackable(int track_goal, object *tracker, fix *dot)
 		int	rval;
 		//	dot is in legal range, now see if object is visible
 		rval =  object_to_object_visibility(tracker, objp, FQ_TRANSWALL);
-		return rval;
-	} else {
-		return 0;
+		if (rval) {
+			Track_pos = objp->pos;
+			return rval;
+		}
 	}
+
+	// Through a portal, then?
+	if (portal_sees(&tracker->pos, tracker->segnum, objp, &vector_to_goal)) {
+		vms_vector where = vector_to_goal;
+		fix dot_there;
+
+		vm_vec_sub2(&vector_to_goal, &tracker->pos);
+		vm_vec_normalize(&vector_to_goal);
+		dot_there = vm_vec_dot(&vector_to_goal, &tracker->orient.fvec);
+		if (dot_there >= Min_trackable_dot) {
+			*dot = dot_there;
+			Track_pos = where;
+			return 1;
+		}
+	}
+	return 0;
 }
 
 //	--------------------------------------------------------------------------------------------
@@ -677,11 +698,26 @@ int find_homing_object_complete(vms_vector *curpos, object *tracker, int track_o
 					if (object_to_object_visibility(tracker, &Objects[objnum], FQ_TRANSWALL)) {
 						max_dot = dot;
 						best_objnum = objnum;
+						Track_pos = curobjp->pos;
 					}
 				}
 			}
 		}
 
+		// Or is it in sight through a portal?
+		if (!is_proximity && portal_sees(curpos, tracker->segnum, curobjp, &vec_to_curobj)) {
+			vms_vector where = vec_to_curobj;
+
+			vm_vec_sub2(&vec_to_curobj, curpos);
+			dist = vm_vec_mag(&vec_to_curobj);
+			vm_vec_normalize(&vec_to_curobj);
+			dot = vm_vec_dot(&vec_to_curobj, &tracker->orient.fvec);
+			if (dist < max_trackable_dist && dot > min_trackable_dot && dot > max_dot) {
+				max_dot = dot;
+				best_objnum = objnum;
+				Track_pos = where;
+			}
+		}
 	}
 
 	return best_objnum;
@@ -804,10 +840,6 @@ void Laser_player_fire_spread_delay(object *obj, int laser_type, int gun_num, fi
 	if ( vm_vec_dist_quick(&LaserPos, &obj->pos) > 0x50000 )
 		return;
 
-	if (Fate==HIT_WALL) {
-		return;
-	}
-
 	if (Fate==HIT_OBJECT) {
 //		if ( Objects[hit_data.hit_object].type == OBJ_ROBOT )
 //			Objects[hit_data.hit_object].flags |= OF_SHOULD_BE_DEAD;
@@ -823,6 +855,10 @@ void Laser_player_fire_spread_delay(object *obj, int laser_type, int gun_num, fi
 		vm_vec_scale_add2(&LaserDir, &obj->orient.rvec, spreadr);
 		vm_vec_scale_add2(&LaserDir, &obj->orient.uvec, spreadu);
 	}
+
+	// Into a wall, unless there's a portal there
+	if (Fate==HIT_WALL && !portal_gun(obj, &LaserPos, &LaserDir, &LaserSeg))
+		return;
 
 	objnum = Laser_create_new( &LaserDir, &LaserPos, LaserSeg, obj-Objects, laser_type, make_sound );
 	if (objnum == -1)
@@ -984,7 +1020,7 @@ void Laser_do_weapon_sequence(object *obj, int doHomerFrame, fix idealHomerFrame
 				if (track_goal == Players[Player_num].objnum) {
 					fix	dist_to_player;
 
-					dist_to_player = vm_vec_dist_quick(&obj->pos, &Objects[track_goal].pos);
+					dist_to_player = vm_vec_dist_quick(&obj->pos, &Track_pos);
 					if ((dist_to_player < Players[Player_num].homing_object_dist) || (Players[Player_num].homing_object_dist < 0))
 					{
 						Players[Player_num].homing_object_dist = dist_to_player;
@@ -998,7 +1034,7 @@ void Laser_do_weapon_sequence(object *obj, int doHomerFrame, fix idealHomerFrame
 // CED -- I'm going to mod the NEWHOMER to keep the diffs clean, even though that's confusing
 // This should be refactored if we decide to keep the change. 					
 #ifdef NEWHOMER
-				vm_vec_sub(&vector_to_object, &Objects[track_goal].pos, &obj->pos);
+				vm_vec_sub(&vector_to_object, &Track_pos, &obj->pos);
 
 				vm_vec_normalize_quick(&vector_to_object);
 				temp_vec = obj->mtype.phys_info.velocity;
@@ -1376,7 +1412,12 @@ int create_homing_missile(object *objp, int goal_obj, int objtype, int make_soun
 	if (goal_obj == -1) {
 		make_random_vector(&vector_to_goal);
 	} else {
-		vm_vec_sub(&vector_to_goal, &Objects[goal_obj].pos, &objp->pos);
+		vms_vector where;
+
+		// Toward it, or the portal it's in sight through
+		if (object_to_object_visibility(objp, &Objects[goal_obj], FQ_TRANSWALL) || !portal_sees(&objp->pos, objp->segnum, &Objects[goal_obj], &where))
+			where = Objects[goal_obj].pos;
+		vm_vec_sub(&vector_to_goal, &where, &objp->pos);
 		vm_vec_normalize_quick(&vector_to_goal);
 		make_random_vector(&random_vector);
 		vm_vec_scale_add2(&vector_to_goal, &random_vector, F1_0/4);
@@ -1437,11 +1478,14 @@ void create_smart_children(object *objp, int num_smart_children)
 					if (parent_type == OBJ_ROBOT)
 						continue;
 
-				dist = vm_vec_dist_quick(&objp->pos, &curobjp->pos);
-				if (dist < MAX_SMART_DISTANCE) {
+				{
 					int oovis;
+					vms_vector where;
 
-					oovis = object_to_object_visibility(objp, curobjp, FQ_TRANSWALL);
+					dist = vm_vec_dist_quick(&objp->pos, &curobjp->pos);
+					oovis = dist < MAX_SMART_DISTANCE && object_to_object_visibility(objp, curobjp, FQ_TRANSWALL);
+					if (!oovis && portal_sees(&objp->pos, objp->segnum, curobjp, &where)) // through a portal
+						oovis = vm_vec_dist_quick(&objp->pos, &where) < MAX_SMART_DISTANCE;
 
 					if (oovis) { //object_to_object_visibility(objp, curobjp, FQ_TRANSWALL)) {
 						objlist[numobjs] = objnum;

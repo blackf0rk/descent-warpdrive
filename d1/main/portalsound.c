@@ -34,13 +34,7 @@
 #include "physfsx.h"
 #include "console.h"
 
-#define SHOT_SPEED   400 // units a second: how long after firing it's heard landing
-#define SHOT_LONGEST (F1_0*35/100)
-
 static int Ids[PORTAL_SOUNDS] = { -1, -1, -1 };
-static fix64 Land_time;
-static vms_vector Land_pos;
-static int Land_seg;
 
 #ifdef PORTAL_TEST
 char portal_sound_from[PATH_MAX];
@@ -192,7 +186,6 @@ void portal_sounds_load(void)
 {
 	static int loaded;
 
-	Land_time = 0;
 	if (loaded)
 		return;
 	loaded = 1;
@@ -202,20 +195,18 @@ void portal_sounds_load(void)
 	Ids[PORTAL_SOUND_IMPACT] = load_built_in(302);
 }
 
-// The player has fired a portal and this is where it went. It's heard landing there in a moment, as the ring spins out.
-void portal_sound_fired(const portal *p)
+void portal_sound_fired(void)
 {
 	digi_play_sample(Ids[PORTAL_SOUND_FIRE], F1_0);
-	vm_vec_scale_add(&Land_pos, &p->pos, &p->orient.fvec, F1_0*2);
-	Land_seg = find_point_seg(&Land_pos, p->seg);
-	Land_time = GameTime64 + min(vm_vec_dist_quick(&ConsoleObject->pos, &Land_pos) / SHOT_SPEED, SHOT_LONGEST) + 1;
 }
 
-void portal_sounds_frame(void)
+// It's heard from the wall it opens on
+void portal_sound_landed(const portal *p)
 {
-	if (!Land_time || GameTime64 < Land_time)
-		return;
-	Land_time = 0;
-	if (Land_seg != -1 && Ids[PORTAL_SOUND_IMPACT] != -1)
-		digi_link_sound_to_pos(Ids[PORTAL_SOUND_IMPACT], Land_seg, 0, &Land_pos, 0, F1_0);
+	vms_vector pos;
+	int seg;
+
+	vm_vec_scale_add(&pos, &p->pos, &p->orient.fvec, F1_0*2);
+	if ((seg = find_point_seg(&pos, p->seg)) != -1 && Ids[PORTAL_SOUND_IMPACT] != -1)
+		digi_link_sound_to_pos(Ids[PORTAL_SOUND_IMPACT], seg, 0, &pos, 0, F1_0);
 }
