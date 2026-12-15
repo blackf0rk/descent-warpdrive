@@ -139,6 +139,7 @@ void PHYSFSX_init(int argc, char *argv[])
 #if defined(__unix__)
 	else if (!GameArg.SysNoHogDir)
 		PHYSFS_addToSearchPath(SHAREPATH, 1);
+	PHYSFS_addToSearchPath(base_dir, 1); // beside the program (the AppImage), as on Windows
 #endif
 	
 	PHYSFSX_addRelToSearchPath("data", 1);	// 'Data' subdirectory

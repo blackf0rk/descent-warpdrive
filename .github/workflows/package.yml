@@ -1,0 +1,65 @@
+# The downloads for Linux and Mac. Windows' is made by tool/package.ps1.
+name: Downloads
+
+on:
+  workflow_dispatch:
+
+jobs:
+  linux:
+    name: Linux
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y cmake libphysfs-dev libsdl1.2-dev libsdl-mixer1.2-dev libpng-dev libglew-dev
+      - run: bash tool/package-linux.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux
+          path: build-linux/D1-Warpdrive-Linux.tar.gz
+
+  mac:
+    name: Mac, ${{ matrix.kind }}
+    strategy:
+      matrix:
+        include:
+          - { kind: intel, on: macos-15-intel }
+          - { kind: arm, on: macos-15 }
+    runs-on: ${{ matrix.on }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install --formula dylibbundler sdl2 sdl12-compat physfs glew libogg mpg123 flac fluid-synth
+      - run: bash tool/package-mac.sh
+      - run: tar cf ${{ matrix.kind }}.tar -C build-mac "D1 Warpdrive.app"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac-${{ matrix.kind }}
+          path: ${{ matrix.kind }}.tar
+
+  mac-both:
+    name: Mac, one for both
+    needs: mac
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: mac-*
+          merge-multiple: true
+      - run: |
+          mkdir intel arm
+          tar xf intel.tar -C intel
+          tar xf arm.tar -C arm
+          bash tool/package-mac.sh "intel/D1 Warpdrive.app" "arm/D1 Warpdrive.app"
+      - name: It starts, as far as asking for Descent's files
+        run: |
+          exe="build-mac/D1 Warpdrive.app/Contents/MacOS/d1x-redux"
+          lipo -archs "$exe"; otool -l "$exe" | grep -A4 LC_BUILD_VERSION | grep minos
+          (DYLD_PRINT_LIBRARIES=1 "$exe" > out.txt 2>&1 & pid=$!; sleep 15; kill $pid || true)
+          grep -v "/usr/lib\|/System/" out.txt | head -60
+          ! grep -i "Library not loaded\|/opt/homebrew\|failed loading" out.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mac
+          path: build-mac/D1-Warpdrive-Mac.zip

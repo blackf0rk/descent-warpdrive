@@ -161,6 +161,11 @@ endif()
 
 if(NOT WIN32)
     list(APPEND EXTRA_LIBRARIES "m")
+    # The portals' sounds are built in (portalsound.c); on Windows arch/win32/d1x-rebirth.rc does that
+    file(GLOB PORTAL_SOUND_FILES ${CMAKE_SOURCE_DIR}/sounds/*.wav)
+    set_source_files_properties(portalsound.c PROPERTIES
+        COMPILE_DEFINITIONS "PORTAL_SOUNDS_DIR=\"${CMAKE_SOURCE_DIR}/sounds\""
+        OBJECT_DEPENDS "${PORTAL_SOUND_FILES}")
 endif()
 
 find_package(SDL 1.2 REQUIRED)

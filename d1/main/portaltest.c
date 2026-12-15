@@ -47,6 +47,7 @@
 #include "laser.h"
 #include "weapon.h"
 #include "robot.h"
+#include "ai.h"
 #include "fireball.h"
 #include "polyobj.h"
 

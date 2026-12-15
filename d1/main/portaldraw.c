@@ -11,6 +11,7 @@
  */
 
 #include <math.h>
+#include <time.h>
 #include <string.h>
 
 #include "pstypes.h"
@@ -889,6 +890,24 @@ static void draw_portals(portal_view *v, const GLfloat *base, int depth, int ste
 	}
 }
 
+#ifdef PORTAL_TEST
+static double now_ms(void)
+{
+#ifdef _WIN32
+	LARGE_INTEGER hz, t;
+
+	QueryPerformanceFrequency(&hz);
+	QueryPerformanceCounter(&t);
+	return t.QuadPart * 1000.0 / hz.QuadPart;
+#else
+	struct timespec t;
+
+	clock_gettime(CLOCK_MONOTONIC, &t);
+	return t.tv_sec * 1000.0 + t.tv_nsec / 1e6;
+#endif
+}
+#endif
+
 void portals_render(void)
 {
 	portal_view v;
@@ -954,17 +973,15 @@ void portals_render(void)
 	if (any)
 	{
 #ifdef PORTAL_TEST
-		LARGE_INTEGER hz, t0, t1;
+		double from;
 
 		glFinish();
-		QueryPerformanceFrequency(&hz);
-		QueryPerformanceCounter(&t0);
+		from = now_ms();
 #endif
 		draw_portals(&v, base, 0, stencil, depth_buffer);
 #ifdef PORTAL_TEST
 		glFinish();
-		QueryPerformanceCounter(&t1);
-		portal_draw_ms = (t1.QuadPart - t0.QuadPart) * 1000.0 / hz.QuadPart;
+		portal_draw_ms = now_ms() - from;
 		portal_draw_views = PORTAL_VIEWS - Views_left;
 #endif
 	}

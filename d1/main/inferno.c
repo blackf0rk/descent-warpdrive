@@ -350,6 +350,7 @@ int main(int argc, char *argv[])
 #elif defined(__unix__)
 #define DXX_HOGFILE_PROGRAM_DATA_DIRECTORY	\
 			      "\t%s\n"	\
+			      "\tBeside the game itself\n"	\
 			      "\t" SHAREPATH "\n"
 #else // Windows
 #define DXX_HOGFILE_PROGRAM_DATA_DIRECTORY	\

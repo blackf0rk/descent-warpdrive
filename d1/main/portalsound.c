@@ -2,7 +2,7 @@
  * D1: Warpdrive. What portals sound like: one fired, one landing on a wall, one that's open, and a ship going through.
  *
  * The first three are stereo and 16 bit, unlike the game's own sounds (digi_mixer.c plays those as they are), and come out
- * of the .exe, which d1/sounds is built into. Only the player whose it is hears them, as only they know where it is.
+ * of the program itself, which d1/sounds is built into. Only the player whose it is hears them, as only they know where it is.
  */
 
 #ifdef _WIN32
@@ -71,14 +71,49 @@ static int add_sound(int bits, int freq, int len, ubyte *data)
 	return id;
 }
 
-// A .wav built into the .exe (arch/win32/d1x-rebirth.rc), 44100 Hz, stereo, 16 bit
-static int load_built_in(int number)
-{
+// The .wavs in d1/sounds, built into the program: on Windows as resources (arch/win32/d1x-rebirth.rc), elsewhere by the
+// assembler (PORTAL_SOUNDS_DIR is from CMakeLists.txt)
 #ifdef _WIN32
+static const ubyte *built_in(int number, int *size)
+{
 	HRSRC found = FindResourceA(NULL, MAKEINTRESOURCEA(number), (LPCSTR)RT_RCDATA);
 	HGLOBAL loaded = found ? LoadResource(NULL, found) : NULL;
-	const ubyte *wav = loaded ? LockResource(loaded) : NULL;
-	int size = found ? (int)SizeofResource(NULL, found) : 0, at = 12, len, i;
+
+	*size = found ? (int)SizeofResource(NULL, found) : 0;
+	return loaded ? LockResource(loaded) : NULL;
+}
+#else
+#ifdef __APPLE__
+#define SOUND_SECTION ".const_data\n"
+#define SOUND_SYMBOL(name) "_" name
+#else
+#define SOUND_SECTION ".section .rodata\n"
+#define SOUND_SYMBOL(name) name
+#endif
+#define BUILT_IN(name, file) \
+	__asm__(SOUND_SECTION ".balign 16\n.globl " SOUND_SYMBOL(#name) "\n" SOUND_SYMBOL(#name) ":\n.incbin \"" PORTAL_SOUNDS_DIR "/" file "\"\n" \
+		".globl " SOUND_SYMBOL(#name "_end") "\n" SOUND_SYMBOL(#name "_end") ":\n.byte 0\n.text\n"); \
+	extern const ubyte name[], name##_end[]
+
+BUILT_IN(portal_wav_fire, "portal-fire.wav");
+BUILT_IN(portal_wav_impact, "portal-impact.wav");
+BUILT_IN(portal_wav_open, "portal-open.wav");
+
+static const ubyte *built_in(int number, int *size)
+{
+	const ubyte *from = number == 301 ? portal_wav_fire : number == 302 ? portal_wav_impact : portal_wav_open;
+	const ubyte *to = number == 301 ? portal_wav_fire_end : number == 302 ? portal_wav_impact_end : portal_wav_open_end;
+
+	*size = (int)(to - from);
+	return from;
+}
+#endif
+
+// One of those, 44100 Hz, stereo, 16 bit
+static int load_built_in(int number)
+{
+	int size, at = 12, len, i;
+	const ubyte *wav = built_in(number, &size);
 	ubyte *data;
 
 	if (!wav || size < 44 || memcmp(wav, "RIFF", 4))
@@ -113,9 +148,6 @@ static int load_built_in(int number)
 		}
 		return add_sound(8, digi_sample_rate, n, data);
 	}
-#else
-	return -1;
-#endif
 }
 
 // The sound of it is Descent 2's teleporter, on the way to its secret levels. This game has nothing like it and it isn't
