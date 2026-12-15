@@ -1,9 +1,7 @@
-# D1: Warpdrive
+# How portals work
 
-Descent 1 with portals, made from [D1X-Redux](https://github.com/dxx-redux/dxx-redux) 1.1. You have one pair: two round
-openings you put on walls, joined to each other. Anyone can fly through anyone's, but **you only ever see your own**.
-
-## Playing
+You have one pair: two round openings you put on walls, joined to each other. Anyone can fly through anyone's, but **you
+only ever see your own**.
 
 - **C** fires the blue one, **V** the orange one: a bolt from under the middle of your ship, and the portal opens where it
   hits. They're "Fire portal 1" and "Fire portal 2" under Options > Controls, on the Keyboard, Joystick and Mouse
@@ -31,21 +29,3 @@ public tracker unless you turn "Track this game" on, so join by address.
 - With "Classic Depth Ordering" on (single-player), portals stay shut: you can fly through but not see through.
 - Robots and powerups don't go through.
 - Recorded demos don't show portals.
-
-## Building (Windows)
-
-    pwsh tool/build.ps1          # build\main\d1x-redux.exe
-    pwsh tool/build.ps1 -Test    # the same with the portal test in it, in build\test\main
-    pwsh tool/test.ps1           # two games that fly through portals by themselves, and what went wrong
-    pwsh tool/test.ps1 -Show     # pictures of portals, in build\test\show\screenshots
-    pwsh tool/test.ps1 -Shots    # every weapon, homing, and portals fired as a player does
-    pwsh tool/test.ps1 -Keys     # binds portal keys on the controls screens and presses them
-    pwsh tool/test.ps1 -Hum -Sound  # records an open portal from further and further off
-    pwsh tool/test.ps1 -Quick    # two games, straight to one shooting the other through a portal
-
-Tests run on a hidden desktop and leave the mouse, keyboard and focus alone.
-
-In `d1/main`: `portal.c` is where they go and flying through, `portaldraw.c` how they look, `portalsound.c` how they sound
-and `portaltest.c` the test. The fire, impact and open portal sounds are in `d1/sounds` and built into the .exe.
-
-`-pilot <name> -host <mission>` goes straight into a game of your own on that mission (anarchy, level 1, the usual settings); others can join as it goes.

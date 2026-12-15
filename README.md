@@ -1,78 +1,63 @@
-D1: Warpdrive
-=============
+# D1: Warpdrive
 
-Descent 1 with portals. How to play and build it is in [WARPDRIVE.md](WARPDRIVE.md).
+**Descent 1 with portals.** It's the latest version of [DXX-Redux](https://github.com/dxx-redux/dxx-redux) (1.1) with
+portals added. That's it: same game, same controls, same settings.
 
-It's made from DXX-Redux, whose own readme follows.
+![Firing a portal and flying through it](docs/images/fly.webp)
 
-DXX-Redux
-=========
+## [Download for Windows](https://github.com/blackf0rk/d1-warpdrive/releases/latest/download/D1-Warpdrive.zip)
 
-Descent 1&2 source port based on [DXX-Retro](https://github.com/CDarrow/DXX-Retro).
+You need Windows 10 or 11, and your own copy of Descent 1 ([GOG](https://www.gog.com/en/game/descent) sells it).
 
-Building in Visual Studio
--------------------------
+## Setup
 
-- [Install vcpkg](https://vcpkg.io/en/getting-started.html)
+1. **Unzip the download** anywhere you like.
+2. **Copy two files from your Descent 1 folder into it:** `descent.hog` and `descent.pig`.
+   - *GOG Galaxy:* right-click Descent > Manage installation > Show folder.
+   - *Steam:* right-click Descent > Manage > Browse local files.
+3. **Double-click `D1 Warpdrive`,** type a name for your pilot, and play.
 
-- Set the VCPKG_ROOT environment variable to the vcpkg folder with Start > search Environment >
-  Environment Variables > New...
+If Windows says it protected your PC, that's because the program isn't signed. Click **More info**, then **Run anyway**.
 
-- Open the d1 or d2 folder in Visual Studio with 'Open a local folder' or Open > CMake...
+If the picture is blurry, pick your screen's size under **Options > Screen resolution**.
 
-- Wait until CMake generation finishes
+Already have maps? Put them in the `missions` folder.
 
-- Select Startup Item main/d1x-redux.exe
+## Portals
 
-- Optionally select Debug > Debug and Launch Settings for d1x-redux and add
-  below the line starting with "name":
-  `"args": [ "-hogdir", "c:\game-data-folder" ]`
+| Key | |
+| --- | --- |
+| **C** | Fire the blue portal |
+| **V** | Fire the orange portal |
 
-Building in msys2 / Linux
--------------------------
+Put one on a wall, put the other on another wall, and fly through.
 
-- Install the required packages
+- You see the other side through them, live.
+- Your shots go through too, and homing missiles chase through them.
+- **Anyone can fly through your portals, but only you can see them.**
 
-  - msys2 (use the 'MSYS2 MINGW64' entry in the Start menu)
+To use other keys, or a mouse or joystick button, go to **Options > Controls**, open Customize Keyboard, Mouse or Joystick,
+and set **Fire portal 1** and **Fire portal 2**.
 
-    `pacman -S git mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake
-    mingw-w64-x86_64-physfs mingw-w64-x86_64-SDL mingw-w64-x86_64-SDL_mixer
-    mingw-w64-x86_64-libpng mingw-w64-x86_64-glew`
+| | |
+| --- | --- |
+| ![Your own ship and the other portal, seen through a portal](docs/images/laplace.jpg) | ![Your own ship from the side, through a portal around the corner](docs/images/mydeka.jpg) |
+| ![Two portals facing each other, with your own ship repeated between them](docs/images/flea.jpg) | ![Your own ship from the side, through a portal](docs/images/logic.jpg) |
 
-  - Debian/Ubuntu
+That's your own ship in there: put the two portals near each other and you can watch yourself.
 
-    `apt install build-essential git cmake libphysfs-dev libsdl1.2-dev libsdl-mixer1.2-dev libpng-dev
-    libglew-dev`
+## Playing with friends
 
-  - Fedora
+Everyone needs D1: Warpdrive. It can't join games hosted in other versions of Descent.
 
-    `dnf install make gcc-c++ git cmake physfs-devel sdl12-compat-devel SDL_mixer-devel libpng-devel
-    glew-devel`
+- **Host:** Multiplayer > Host Game. Over the internet, forward UDP port 42424 on your router and give your friends your IP
+  address.
+- **Join:** Multiplayer > Join Game Manually, and type the host's address. On the same network, use Find LAN/Online Games.
 
-  - Arch Linux
+## More
 
-    `pacman -S base-devel git cmake physfs sdl12-compat sdl_mixer libpng glew`
+- [How portals work, and what they can't do yet](docs/PORTALS.md)
+- [Building it yourself](docs/BUILDING.md)
+- [License](COPYING.txt)
 
-- Get the source code from github
-
-  `git clone https://github.com/dxx-redux/dxx-redux`
-
-- Enter the dxx-redux directory
-
-  `cd dxx-redux`
-
-- Enter the the d1 or d2 directory
-
-  `cd d1`
-
-- Set the build options
-
-  `cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo`
-
-  (see `cmake -B build -L` for more options)
-
-- Build the code
-
-  `cmake --build build`
-
-  (add `-j4` to use 4 cores)
+Made from [DXX-Redux](https://github.com/dxx-redux/dxx-redux). The maps in the pictures are Laplace, Mydeka, Flea and Logic.

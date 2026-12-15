@@ -1,0 +1,92 @@
+# Building D1: Warpdrive
+
+## Windows
+
+With the Visual Studio 2022 build tools, their vcpkg and PowerShell 7:
+
+    pwsh tool/build.ps1          # build\main\d1x-redux.exe
+    pwsh tool/build.ps1 -Test    # the same with the portal test in it, in build\test\main
+    pwsh tool/package.ps1        # the download for players, build\D1-Warpdrive.zip
+    pwsh tool/test.ps1           # two games that fly through portals by themselves, and what went wrong
+    pwsh tool/test.ps1 -Show     # pictures of portals, in build\test\show\screenshots
+    pwsh tool/test.ps1 -Shots    # every weapon, homing, and portals fired as a player does
+    pwsh tool/test.ps1 -Keys     # binds portal keys on the controls screens and presses them
+    pwsh tool/test.ps1 -Hum -Sound  # records an open portal from further and further off
+    pwsh tool/test.ps1 -Pics     # pictures for the readme; -Film for the moving one
+    pwsh tool/test.ps1 -Quick    # two games, straight to one shooting the other through a portal
+
+Tests run on a hidden desktop and leave the mouse, keyboard and focus alone.
+
+In `d1/main`: `portal.c` is where they go and flying through, `portaldraw.c` how they look, `portalsound.c` how they sound
+and `portaltest.c` the test. The fire, impact and open portal sounds are in `d1/sounds` and built into the .exe.
+
+`-pilot <name> -host <mission>` goes straight into a game of your own on that mission (anarchy, level 1, the usual settings); others can join as it goes.
+
+## Other ways
+
+These are DXX-Redux's own instructions. The portals are only in `d1`, and have only been built and tried on Windows.
+
+### Visual Studio
+
+- [Install vcpkg](https://vcpkg.io/en/getting-started.html)
+
+- Set the VCPKG_ROOT environment variable to the vcpkg folder with Start > search Environment >
+  Environment Variables > New...
+
+- Open the d1 or d2 folder in Visual Studio with 'Open a local folder' or Open > CMake...
+
+- Wait until CMake generation finishes
+
+- Select Startup Item main/d1x-redux.exe
+
+- Optionally select Debug > Debug and Launch Settings for d1x-redux and add
+  below the line starting with "name":
+  `"args": [ "-hogdir", "c:\game-data-folder" ]`
+
+### msys2 / Linux
+
+- Install the required packages
+
+  - msys2 (use the 'MSYS2 MINGW64' entry in the Start menu)
+
+    `pacman -S git mingw-w64-x86_64-gcc mingw-w64-x86_64-cmake
+    mingw-w64-x86_64-physfs mingw-w64-x86_64-SDL mingw-w64-x86_64-SDL_mixer
+    mingw-w64-x86_64-libpng mingw-w64-x86_64-glew`
+
+  - Debian/Ubuntu
+
+    `apt install build-essential git cmake libphysfs-dev libsdl1.2-dev libsdl-mixer1.2-dev libpng-dev
+    libglew-dev`
+
+  - Fedora
+
+    `dnf install make gcc-c++ git cmake physfs-devel sdl12-compat-devel SDL_mixer-devel libpng-devel
+    glew-devel`
+
+  - Arch Linux
+
+    `pacman -S base-devel git cmake physfs sdl12-compat sdl_mixer libpng glew`
+
+- Get the source code from github
+
+  `git clone https://github.com/blackf0rk/d1-warpdrive`
+
+- Enter the d1-warpdrive directory
+
+  `cd d1-warpdrive`
+
+- Enter the d1 or d2 directory
+
+  `cd d1`
+
+- Set the build options
+
+  `cmake -B build -DCMAKE_BUILD_TYPE=RelWithDebInfo`
+
+  (see `cmake -B build -L` for more options)
+
+- Build the code
+
+  `cmake --build build`
+
+  (add `-j4` to use 4 cores)

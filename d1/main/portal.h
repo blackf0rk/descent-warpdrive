@@ -76,6 +76,7 @@ int  portal_place(int end);
 void portaltest_pilot(void);
 void portaltest_start(void);
 void portaltest_frame(void);
+extern fix portaltest_frame_time; // game.c
 void portaltest_press_enter(void);
 extern double portal_draw_ms; // portaldraw.c: how long the last frame's portals took, and how many views they were
 extern int portal_draw_views;

@@ -398,6 +398,11 @@ void calc_frame_time()
 
 	last_timer_value = timer_value;
 
+#ifdef PORTAL_TEST
+	if (portaltest_frame_time) // filming: each picture's as long after the last, however long it took to save
+		FrameTime = portaltest_frame_time;
+#endif
+
 	if (FrameTime < 0)				//if bogus frametime...
 		FrameTime = (last_frametime==0?1:last_frametime);		//...then use time from last frame
 }

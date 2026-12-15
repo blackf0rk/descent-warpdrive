@@ -9,6 +9,8 @@
  *   -portal_test hum      sits by an open portal, further and further off, and without it, to listen to
  *   -portal_test fire     fires five portals, one at a time, to listen to
  *   -portal_test shots    fires every weapon at portals, alone
+ *   -portal_test pics     takes pictures for the readme: portals from all over the level, one picture each
+ *   -portal_test film     the same, but a run of pictures of firing a portal and flying through it, several times
  * What happens goes to ptest.txt, in the folder it was started in.
  */
 
@@ -132,7 +134,7 @@ void portaltest_start(void)
 		pt_log("PTEST FAIL no mission %s\n", GameArg.PortalMission);
 		return;
 	}
-	if (!strcmp(role(), "solo") || !strcmp(role(), "show") || !strcmp(role(), "shots") || !strcmp(role(), "fire") || !strcmp(role(), "keys") || !strcmp(role(), "hum"))
+	if (!strcmp(role(), "solo") || !strcmp(role(), "show") || !strcmp(role(), "shots") || !strcmp(role(), "fire") || !strcmp(role(), "keys") || !strcmp(role(), "hum") || !strcmp(role(), "pics") || !strcmp(role(), "film"))
 	{
 		Difficulty_level = 0;
 		StartNewGame(1);
@@ -1217,6 +1219,224 @@ static int hum(void)
 	return 0;
 }
 
+static fix Lit = F1_0/4; // how bright it has to be where a picture's taken
+
+// Somewhere lit, the right way up, facing any way round
+static int stand_somewhere(void)
+{
+	int i;
+
+	for (i = 0; i < 400; i++)
+	{
+		vms_vector c, f;
+		vms_matrix m;
+		float a = d_rand() / 32767.0f * 6.283f;
+		int seg = (d_rand() * 32768 + d_rand()) % (Highest_segment_index + 1);
+
+		compute_segment_center(&c, &Segments[seg]);
+		if (Segments[seg].static_light < Lit || point_near_wall(&c, seg, ConsoleObject->size * 3/2))
+			continue;
+		put_ship(&c, seg);
+		f.x = fl2f(cosf(a));
+		f.y = (d_rand() - 16384) / 2;
+		f.z = fl2f(sinf(a));
+		vm_vec_normalize(&f);
+		vm_vector_2_matrix(&m, &f, (vms_vector *)&vmd_identity_matrix.uvec, NULL);
+		ConsoleObject->orient = m;
+		return 1;
+	}
+	return 0;
+}
+
+static int lit_portal(int end, fix near_by, fix far_off)
+{
+	const portal *p = portal_get(Player_num, end);
+	fix d;
+
+	if (!portal_place(end) || Segments[p->seg].static_light < Lit)
+		return 0;
+	d = vm_vec_dist(&p->pos, &ConsoleObject->pos);
+	return d > near_by && d < far_off;
+}
+
+static void turn(float degrees_round)
+{
+	vms_angvec a = { 0, 0, (fixang)(degrees_round / 360 * 65536) };
+	vms_matrix r, m;
+
+	vm_angles_2_matrix(&r, &a);
+	vm_matrix_x_matrix(&m, &ConsoleObject->orient, &r);
+	ConsoleObject->orient = m;
+}
+
+// How far off straight the ship sees a portal, in degrees
+static float off_straight(const portal *p)
+{
+	vms_vector to;
+
+	vm_vec_sub(&to, &ConsoleObject->pos, &p->pos);
+	return degrees(&to, &p->orient.fvec);
+}
+
+// Looking into this one, does the ship see itself, through the other? Where, if so
+static int sees_itself(const portal *in, const portal *out, vms_vector *image)
+{
+	vms_vector off, eye;
+	float f, g, r, u;
+
+	vm_vec_sub(&off, &ConsoleObject->pos, &out->pos);
+	if (vm_vec_dot(&off, &out->orient.fvec) < F1_0*8 || !portal_clear_line(&ConsoleObject->pos, ConsoleObject->segnum, &out->pos))
+		return 0;
+	portal_map_dir(image, &off, out, in);
+	vm_vec_sub(&eye, &ConsoleObject->pos, &in->pos);
+	f = f2fl(vm_vec_dot(&eye, &in->orient.fvec));
+	g = f / (f - f2fl(vm_vec_dot(image, &in->orient.fvec)));
+	r = f2fl(vm_vec_dot(&eye, &in->orient.rvec)) * (1 - g) + f2fl(vm_vec_dot(image, &in->orient.rvec)) * g;
+	u = f2fl(vm_vec_dot(&eye, &in->orient.uvec)) * (1 - g) + f2fl(vm_vec_dot(image, &in->orient.uvec)) * g;
+	vm_vec_add2(image, &in->pos);
+	return f > 5 && r * r + u * u < 3 * 3 && vm_vec_dist(image, &ConsoleObject->pos) < F1_0*65;
+}
+
+static int pics(void)
+{
+	static int n;
+	static fix64 next;
+	int i;
+
+	if (GameTime64 < next)
+		return 0;
+	if (n)
+		save_screen_shot(1);
+	if (n++ == 60)
+		return 1;
+	if (n == 1)
+		select_cockpit(CM_FULL_SCREEN);
+	for (i = 0; i < 4000; i++)
+	{
+		const portal *a = portal_get(Player_num, 0), *b = portal_get(Player_num, 1);
+		vms_vector mid, dir;
+		vms_matrix m;
+
+		portals_drop_own();
+		if (n % 3 == 0) // both ends in view
+		{
+			if (!stand_somewhere() || !lit_portal(0, F1_0*16, F1_0*60))
+				continue;
+			turn((d_rand() & 1 ? 1 : -1) * (30 + d_rand() / 32767.0f * 45));
+			if (!lit_portal(1, F1_0*16, F1_0*60) || (off_straight(a) < 35 && off_straight(b) < 35))
+				continue;
+			vm_vec_avg(&mid, &a->pos, &b->pos);
+		}
+		else // the ship itself, seen from the other end: side on, or from behind
+		{
+			vms_vector image;
+
+			if (!stand_somewhere() || !lit_portal(n & 1, F1_0*12, F1_0*40))
+				continue;
+			turn((d_rand() & 1 ? 1 : -1) * (40 + d_rand() / 32767.0f * 140));
+			if (!lit_portal(!(n & 1), F1_0*10, F1_0*45))
+				continue;
+			if (!sees_itself(portal_get(Player_num, n & 1), portal_get(Player_num, !(n & 1)), &image) || off_straight(portal_get(Player_num, n & 1)) < 20)
+				continue;
+			mid = portal_get(Player_num, n & 1)->pos;
+			vm_vec_scale_add2(&mid, &ConsoleObject->orient.rvec, (d_rand() - 16384) * 8);
+		}
+		vm_vec_sub(&dir, &mid, &ConsoleObject->pos);
+		vm_vector_2_matrix(&m, &dir, (vms_vector *)&vmd_identity_matrix.uvec, NULL);
+		ConsoleObject->orient = m;
+		break;
+	}
+	next = GameTime64 + F1_0*3/4;
+	return 0;
+}
+
+fix portaltest_frame_time;
+
+static int film(void)
+{
+	static int n, frame, warps, i;
+	static fix64 from;
+	const portal *a = portal_get(Player_num, 0), *b = portal_get(Player_num, 1);
+	fix t = GameTime64 - from;
+	vms_vector way;
+
+	if (!n || t > F1_0*47/10)
+	{
+		if (n++ == 14)
+			return 1;
+		select_cockpit(CM_FULL_SCREEN);
+		portaltest_frame_time = F1_0/20;
+		Lit = F1_0/2;
+		for (i = 0; i <= Highest_object_index; i++) // picking them up flashes the screen
+			if (Objects[i].type == OBJ_POWERUP)
+				Objects[i].flags |= OF_SHOULD_BE_DEAD;
+		for (i = 0; i < 20000; i++)
+		{
+			vms_vector out;
+			vms_matrix m;
+
+			portals_drop_own();
+			if (!stand_somewhere() || !lit_portal(0, 0, F1_0*300))
+				continue;
+			if (n % 2)
+				turn((d_rand() & 1 ? 1 : -1) * (40 + d_rand() / 32767.0f * 140));
+			else if (!stand_somewhere())
+				continue;
+			if (!lit_portal(1, F1_0*28, F1_0*50) || off_straight(b) < 25 || off_straight(b) > 60)
+				continue;
+			if (n % 2 ? !sees_itself(b, a, &way) : vm_vec_dist(&a->pos, &b->pos) < F1_0*80)
+				continue;
+			portal_map_dir(&out, &ConsoleObject->orient.fvec, b, a);
+			vm_vec_scale_add(&way, &a->pos, &a->orient.fvec, F1_0*8);
+			vm_vec_scale_add(&out, &way, &out, F1_0*40);
+			if (find_point_seg(&way, a->seg) == -1 || !room(&way, find_point_seg(&way, a->seg), &out, ConsoleObject->size))
+				continue;
+			// Once more with the blue one only: the orange one's fired on film
+			{
+				portal blue = *a;
+				vms_vector at = ConsoleObject->pos;
+				int seg = ConsoleObject->segnum;
+
+				m = ConsoleObject->orient;
+				portals_drop_own();
+				way = blue.pos;
+				vm_vec_scale_add2(&way, &blue.orient.fvec, F1_0*8);
+				put_ship(&way, find_point_seg(&way, blue.seg));
+				vm_vec_copy_scale(&out, &blue.orient.fvec, -F1_0);
+				vm_vector_2_matrix(&ConsoleObject->orient, &out, (vms_vector *)&blue.orient.uvec, NULL);
+				if (!portal_place(0))
+					continue;
+				put_ship(&at, seg);
+				ConsoleObject->orient = m;
+			}
+			break;
+		}
+		pt_log("PTEST film %d starts at picture %d after %d tries\n", n, frame, i);
+		from = GameTime64;
+		warps = Portal_warps;
+		i = 0;
+		return 0;
+	}
+	if (t > F1_0*6/10)
+	{
+		save_screen_shot(1);
+		frame++;
+	}
+	if (!i && t > F1_0*9/10)
+	{
+		portal_fire(1);
+		i = 1;
+	}
+	if (t > F1_0*2)
+	{
+		way = ConsoleObject->orient.fvec;
+		if (Portal_warps == warps && b->active)
+			vm_vec_normalized_dir(&way, (vms_vector *)&b->pos, &ConsoleObject->pos);
+		vm_vec_copy_scale(&ConsoleObject->mtype.phys_info.velocity, &way, min((t - F1_0*2) * 45, F1_0*32));
+	}
+	return 0;
+}
+
 static int is_at(const object *o, const portal *p, int d)
 {
 	vms_vector pos;
@@ -1319,6 +1539,13 @@ void portaltest_frame(void)
 	if (!strcmp(role(), "show"))
 	{
 		show();
+		return;
+	}
+
+	if (!strcmp(role(), "pics") || !strcmp(role(), "film"))
+	{
+		if ((Done = !strcmp(role(), "pics") ? pics() : film()))
+			pt_log("PTEST solo done\n");
 		return;
 	}
 
