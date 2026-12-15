@@ -1,4 +1,4 @@
-/* D1: Warpdrive. Portals: a pair per player, two openings in walls that join up. See portal.c. */
+/* Descent Warpdrive. Portals: a pair per player, two openings in walls that join up. See portal.c. */
 
 #ifndef _PORTAL_H
 #define _PORTAL_H

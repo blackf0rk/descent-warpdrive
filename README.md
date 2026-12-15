@@ -1,11 +1,11 @@
-# D1: Warpdrive
+# Descent Warpdrive
 
 **Descent 1 with portals.** It's the latest version of [DXX-Redux](https://github.com/dxx-redux/dxx-redux) (1.1) with
 portals added. That's it: same game, same controls, same settings.
 
 ![Firing a portal and flying through it](docs/images/fly.webp)
 
-## [Download for Windows](https://github.com/blackf0rk/d1-warpdrive/releases/latest/download/D1-Warpdrive.zip)
+## [Download for Windows](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Windows.zip)
 
 You need Windows 10 or 11, and your own copy of Descent 1 ([GOG](https://www.gog.com/en/game/descent) sells it).
 
@@ -15,7 +15,7 @@ You need Windows 10 or 11, and your own copy of Descent 1 ([GOG](https://www.gog
 2. **Copy two files from your Descent 1 folder into it:** `descent.hog` and `descent.pig`.
    - *GOG Galaxy:* right-click Descent > Manage installation > Show folder.
    - *Steam:* right-click Descent > Manage > Browse local files.
-3. **Double-click `D1 Warpdrive`,** type a name for your pilot, and play.
+3. **Double-click `Descent Warpdrive`,** type a name for your pilot, and play.
 
 If Windows says it protected your PC, that's because the program isn't signed. Click **More info**, then **Run anyway**.
 
@@ -48,7 +48,7 @@ That's your own ship in there: put the two portals near each other and you can w
 
 ## Playing with friends
 
-Everyone needs D1: Warpdrive. It can't join games hosted in other versions of Descent.
+Everyone needs Descent Warpdrive. It can't join games hosted in other versions of Descent.
 
 - **Host:** Multiplayer > Host Game. Over the internet, forward UDP port 42424 on your router and give your friends your IP
   address.

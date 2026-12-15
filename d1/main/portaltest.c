@@ -1,5 +1,5 @@
 /*
- * D1: Warpdrive. Flies the portals by itself, to check them. Only built with -DPORTAL_TEST=ON (tool/test.ps1).
+ * Descent Warpdrive. Flies the portals by itself, to check them. Only built with -DPORTAL_TEST=ON (tool/test.ps1).
  *
  *   -portal_test host     hosts a game on -portal_mission (CHAOS), starts it once another comes in, then places pairs
  *                         all over the level and flies through each

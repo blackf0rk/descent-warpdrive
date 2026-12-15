@@ -1,5 +1,5 @@
 /*
- * D1: Warpdrive: what a portal looks like (portal.c has what it does).
+ * Descent Warpdrive: what a portal looks like (portal.c has what it does).
  *
  * Through the hole is the level itself, drawn again from where the eye would be if it carried on out of the other end.
  * The stencil buffer keeps that inside the hole: a pixel's number is how many portals it's seen through. Portals seen

@@ -1,4 +1,4 @@
-# Building D1: Warpdrive
+# Building Descent Warpdrive
 
 ## Windows
 
@@ -6,7 +6,7 @@ With the Visual Studio 2022 build tools, their vcpkg and PowerShell 7:
 
     pwsh tool/build.ps1          # build\main\d1x-redux.exe
     pwsh tool/build.ps1 -Test    # the same with the portal test in it, in build\test\main
-    pwsh tool/package.ps1        # the download for players, build\D1-Warpdrive.zip
+    pwsh tool/package.ps1        # the download for players, build\Descent-Warpdrive-Windows.zip
     pwsh tool/test.ps1           # two games that fly through portals by themselves, and what went wrong
     pwsh tool/test.ps1 -Show     # pictures of portals, in build\test\show\screenshots
     pwsh tool/test.ps1 -Shots    # every weapon, homing, and portals fired as a player does
@@ -69,11 +69,11 @@ These are DXX-Redux's own instructions. The portals are only in `d1`, and have o
 
 - Get the source code from github
 
-  `git clone https://github.com/blackf0rk/d1-warpdrive`
+  `git clone https://github.com/blackf0rk/descent-warpdrive`
 
-- Enter the d1-warpdrive directory
+- Enter the descent-warpdrive directory
 
-  `cd d1-warpdrive`
+  `cd descent-warpdrive`
 
 - Enter the d1 or d2 directory
 

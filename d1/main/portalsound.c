@@ -1,5 +1,5 @@
 /*
- * D1: Warpdrive. What portals sound like: one fired, one landing on a wall, one that's open, and a ship going through.
+ * Descent Warpdrive. What portals sound like: one fired, one landing on a wall, one that's open, and a ship going through.
  *
  * The first three are stereo and 16 bit, unlike the game's own sounds (digi_mixer.c plays those as they are), and come out
  * of the program itself, which d1/sounds is built into. Only the player whose it is hears them, as only they know where it is.

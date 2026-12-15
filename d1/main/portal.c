@@ -1,5 +1,5 @@
 /*
- * D1: Warpdrive
+ * Descent Warpdrive
  *
  * Each player can have one pair of portals: two round openings on walls, joined to each other. Anyone can fly through
  * anyone's, but each player only sees their own.
