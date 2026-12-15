@@ -2,6 +2,9 @@
 # all three and puts them on GitHub's Releases page. The code goes to GitHub with every push to warpdrive.
 # Both need GITHUB_TOKEN (Settings > CI/CD > Variables, masked and protected): a GitHub token for
 # blackf0rk/descent-warpdrive that may write its contents.
+# Signed on warpdrive and tags, with the group's protected variables: AZURE_TENANT_ID, AZURE_CLIENT_ID and
+# AZURE_CLIENT_SECRET for Windows; APPLE_API_KEY (a file), APPLE_API_KEY_ID and APPLE_API_ISSUER for the Mac, which also
+# needs the Developer ID in the Mac's keychain. What a release says on GitHub is its tag's message.
 workflow:
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d/
@@ -61,12 +64,14 @@ windows installer:
   stage: installer
   image: ubuntu:22.04
   needs: [windows]
+  variables:
+    AZURE_SIGN_PROFILE: jourdanapps/windows-release
   script:
     - apt-get update -qq
-    - DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nsis unzip > /dev/null
+    - DEBIAN_FRONTEND=noninteractive apt-get install -y -qq nsis unzip zip curl ca-certificates openjdk-17-jre-headless > /dev/null
     - bash tool/package-installer.sh
   artifacts:
-    paths: [build/Descent-Warpdrive-Setup.exe]
+    paths: [build/Descent-Warpdrive-Setup.exe, build/Descent-Warpdrive-Windows.zip]
     expire_in: 30 days
 
 .github:
@@ -89,11 +94,13 @@ github code:
 
 github release:
   extends: .github
+  dependencies: [windows installer, mac, linux] # not windows: its zip isn't signed yet
   rules:
     - if: $GITHUB_TOKEN && $CI_COMMIT_TAG
   script:
-    - git push github "HEAD:refs/tags/$CI_COMMIT_TAG"
+    - git fetch -f origin "refs/tags/$CI_COMMIT_TAG:refs/tags/$CI_COMMIT_TAG"
+    - git push github "refs/tags/$CI_COMMIT_TAG"
     - export GH_TOKEN="$GITHUB_TOKEN"
-    - gh release create "$CI_COMMIT_TAG" -R "$HERE" --verify-tag --title "Descent Warpdrive ${CI_COMMIT_TAG#v}" --generate-notes
+    - gh release create "$CI_COMMIT_TAG" -R "$HERE" --verify-tag --title "Descent Warpdrive ${CI_COMMIT_TAG#v}" --notes-from-tag
       build/Descent-Warpdrive-Setup.exe build/Descent-Warpdrive-Windows.zip build-mac/Descent-Warpdrive-Mac.dmg
       build-linux/Descent-Warpdrive-Linux.tar.gz

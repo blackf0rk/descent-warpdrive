@@ -9,6 +9,9 @@ Unicode true
 
 Name "${NAME}"
 OutFile "${OUT}"
+!ifdef SIGN
+    !uninstfinalize 'bash "${SIGN}" "%1"'
+!endif
 InstallDir "$LOCALAPPDATA\Programs\${NAME}"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma

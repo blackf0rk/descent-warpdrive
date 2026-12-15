@@ -35,9 +35,29 @@ cp -L "$libs/lib/libSDL2-2.0.0.dylib" "$sdl"
 install_name_tool -id "@executable_path/../libs/libSDL2-2.0.0.dylib" "$sdl"
 cp "$libs"/licenses/* "$app/Contents/Resources/licenses/"
 cp "$root/COPYING.txt" "$app/Contents/Resources/licenses/Descent Warpdrive and DXX-Redux.txt"
-find "$app/Contents/libs" -name '*.dylib' -exec codesign -f -s - '{}' \;
-codesign -f -s - "$app/Contents/MacOS/d1x-redux"
-codesign -f -s - "$app"
+# With Apple's key here (APPLE_API_KEY a file, APPLE_API_KEY_ID, APPLE_API_ISSUER), it's signed with the Developer ID in
+# this Mac's keychain and Apple checks it, so it opens anywhere. Without, it's only signed for trying here
+if [ -f "$APPLE_API_KEY" ]; then
+    id=$(security find-identity -v -p codesigning | sed -n 's/.*) \([0-9A-F]*\) "Developer ID Application.*/\1/p' | head -1)
+    [ -n "$id" ] || { echo "no Developer ID in the keychain"; exit 1; }
+    sign=(codesign -f --timestamp --options runtime -s "$id")
+elif [ -n "$CI_COMMIT_TAG" ]; then
+    echo "A release has to be signed, and there's no APPLE_API_KEY"; exit 1
+else
+    echo "No APPLE_API_KEY: not signed for anyone else"
+    id=; sign=(codesign -f -s -)
+fi
+# Has Apple check the first, and puts their answer in the second
+notarise() {
+    key=(--key "$APPLE_API_KEY" --key-id "$APPLE_API_KEY_ID" --issuer "$APPLE_API_ISSUER")
+    xcrun notarytool submit "$1" "${key[@]}" --wait --timeout 30m | tee "$out/notary.txt"
+    grep -q "status: Accepted" "$out/notary.txt" && xcrun stapler staple "$2" && return
+    xcrun notarytool log "$(sed -n 's/^ *id: //p' "$out/notary.txt" | head -1)" "${key[@]}"
+    exit 1
+}
+find "$app/Contents/libs" -name '*.dylib' -print0 | while IFS= read -r -d '' f; do "${sign[@]}" "$f"; done
+"${sign[@]}" "$app/Contents/MacOS/d1x-redux"
+"${sign[@]}" "$app"
 codesign --verify --deep --strict "$app"
 # Nothing in it may need this Mac's own libraries, or a newer macOS
 for f in "$app/Contents/MacOS/d1x-redux" "$app"/Contents/libs/*; do
@@ -46,6 +66,12 @@ for f in "$app/Contents/MacOS/d1x-redux" "$app"/Contents/libs/*; do
     [ "$(lipo -archs "$f" | wc -w | tr -d ' ')" = 2 ] || { echo "only for one kind of Mac"; exit 1; }
 done
 
+if [ -n "$id" ]; then
+    ditto -c -k --keepParent "$app" "$out/notary.zip"
+    notarise "$out/notary.zip" "$app"
+    rm "$out/notary.zip"
+fi
+
 # Open it, drag the game onto Applications
 rm -rf "$out/dmg" "$out/Descent-Warpdrive-Mac.dmg"
 mkdir -p "$out/dmg"
@@ -53,4 +79,10 @@ cp -R "$app" "$out/dmg/"
 ln -s /Applications "$out/dmg/Applications"
 hdiutil create -quiet -volname "Descent Warpdrive" -srcfolder "$out/dmg" -fs HFS+ -format UDZO -ov "$out/Descent-Warpdrive-Mac.dmg"
 rm -rf "$out/dmg"
+if [ -n "$id" ]; then
+    codesign -f --timestamp -s "$id" "$out/Descent-Warpdrive-Mac.dmg"
+    notarise "$out/Descent-Warpdrive-Mac.dmg" "$out/Descent-Warpdrive-Mac.dmg"
+    spctl -a -vv -t exec "$app"
+    spctl -a -vv -t open --context context:primary-signature "$out/Descent-Warpdrive-Mac.dmg"
+fi
 ls -la "$out/Descent-Warpdrive-Mac.dmg"
