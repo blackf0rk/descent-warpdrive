@@ -22,6 +22,7 @@ jobs:
   mac:
     name: Mac, ${{ matrix.kind }}
     strategy:
+      fail-fast: false
       matrix:
         include:
           - { kind: intel, on: macos-15-intel }

@@ -37,6 +37,7 @@ if [ $# = 2 ]; then
     exit
 fi
 
+export CPATH=$(brew --prefix)/include LIBRARY_PATH=$(brew --prefix)/lib # SDL_mixer doesn't look there by itself
 cmake -S "$root/d1" -B "$out/d1" -DCMAKE_BUILD_TYPE=RelWithDebInfo
 cmake --build "$out/d1" -j"$(sysctl -n hw.ncpu)"
 version=$(sed -n 's/.*WARPDRIVE_VERSION "\(.*\)".*/\1/p' "$root/d1/main/vers_id.h" | tr -d '\r')
