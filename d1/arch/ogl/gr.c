@@ -283,6 +283,26 @@ void ogles_destroy(void)
 }
 #endif
 
+#ifdef _WIN32
+#include <SDL_syswm.h>
+#include "../win32/include/resource.h"
+
+// The program's own icon on its window and in the taskbar: SDL leaves Windows' blank one there
+static void window_icon(void)
+{
+	SDL_SysWMinfo wm;
+	HINSTANCE exe = GetModuleHandle(NULL);
+
+	SDL_VERSION(&wm.version);
+	if (SDL_GetWMInfo(&wm) <= 0)
+		return;
+	SendMessage(wm.window, WM_SETICON, ICON_BIG, (LPARAM)LoadImage(exe, MAKEINTRESOURCE(IDI_DXX_ICON), IMAGE_ICON,
+		GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED));
+	SendMessage(wm.window, WM_SETICON, ICON_SMALL, (LPARAM)LoadImage(exe, MAKEINTRESOURCE(IDI_DXX_ICON), IMAGE_ICON,
+		GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+}
+#endif
+
 int ogl_init_window(int x, int y)
 {
 	int use_x,use_y,use_bpp;
@@ -347,6 +367,9 @@ int ogl_init_window(int x, int y)
 		Error("Could not set %dx%dx%d opengl video mode: %s\n", x, y, GameArg.DbgBpp, SDL_GetError());
 #endif
 	}
+#ifdef _WIN32
+	window_icon();
+#endif
 
 #ifdef OGLES
 #ifndef RPI

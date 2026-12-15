@@ -20,39 +20,18 @@ jobs:
           path: build-linux/Descent-Warpdrive-Linux.tar.gz
 
   mac:
-    name: Mac, ${{ matrix.kind }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { kind: intel, on: macos-15-intel }
-          - { kind: arm, on: macos-15 }
-    runs-on: ${{ matrix.on }}
+    name: Mac
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
       - run: brew install --formula dylibbundler sdl2 sdl12-compat physfs glew libogg mpg123 flac fluid-synth readline
       - run: bash tool/package-mac.sh
-      - run: tar cf ${{ matrix.kind }}.tar -C build-mac "Descent Warpdrive.app"
       - uses: actions/upload-artifact@v4
         with:
-          name: mac-${{ matrix.kind }}
-          path: ${{ matrix.kind }}.tar
-
-  mac-both:
-    name: Mac, one for both
-    needs: mac
-    runs-on: macos-15
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          pattern: mac-*
-          merge-multiple: true
-      - run: |
-          mkdir intel arm
-          tar xf intel.tar -C intel
-          tar xf arm.tar -C arm
-          bash tool/package-mac.sh "intel/Descent Warpdrive.app" "arm/Descent Warpdrive.app"
+          name: mac
+          path: build-mac/Descent-Warpdrive-Mac.zip
+      # Without brew's own libraries, as on a player's Mac
+      - run: sudo mv /opt/homebrew /opt/homebrew-away
       - name: It starts, as far as asking for Descent's files
         run: |
           mkdir try
@@ -71,7 +50,3 @@ jobs:
           ("try/Descent Warpdrive/Descent Warpdrive.app/Contents/MacOS/d1x-redux" > out.txt 2>&1 & pid=$!; sleep 10; kill $pid || true)
           cat "$log"
           ! grep "Could not find a valid hog file" "$log"
-      - uses: actions/upload-artifact@v4
-        with:
-          name: mac
-          path: build-mac/Descent-Warpdrive-Mac.zip

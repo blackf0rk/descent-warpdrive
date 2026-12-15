@@ -18,9 +18,9 @@ rm -rf appdir "Descent Warpdrive"
 mkdir -p appdir/usr/share/sounds/sf3
 cp TimGM6mb.sf2 appdir/usr/share/sounds/sf3/default-GM.sf3 # for the game's music
 sed 's/^Name=.*/Name=Descent Warpdrive/; s/^Comment=.*/Comment=Descent 1 with portals/' "$root/d1/d1x-redux.desktop" > d1x-redux.desktop
-cp "$root/d1/d1x-redux.png" d1x-redux.png
+cp "$root/branding/D1/icon/png/color/D1-icon-color-256.png" d1x-redux.png
 # The music's library needs JACK's, which not every desktop has and linuxdeploy leaves out
-jack=$(ldconfig -p | sed -n 's/.*x86-64.*libjack\.so\.0 => //p' | head -1)
+jack=$(ldconfig -p | sed -n 's/.*libjack\.so\.0 (.*x86-64.*) => //p' | head -1)
 ./linuxdeploy ${jack:+--library "$jack"} --appdir appdir -e d1/main/d1x-redux -d d1x-redux.desktop -i d1x-redux.png
 
 mkdir -p "Descent Warpdrive/missions" "Descent Warpdrive/licenses"

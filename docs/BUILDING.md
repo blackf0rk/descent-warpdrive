@@ -18,13 +18,23 @@ With the Visual Studio 2022 build tools, their vcpkg and PowerShell 7:
 Tests run on a hidden desktop and leave the mouse, keyboard and focus alone.
 
 In `d1/main`: `portal.c` is where they go and flying through, `portaldraw.c` how they look, `portalsound.c` how they sound
-and `portaltest.c` the test. The fire, impact and open portal sounds are in `d1/sounds` and built into the .exe.
+and `portaltest.c` the test. The fire, impact and open portal sounds are in `d1/sounds` and built into the program.
 
 `-pilot <name> -host <mission>` goes straight into a game of your own on that mission (anarchy, level 1, the usual settings); others can join as it goes.
 
+## Linux and Mac
+
+GitHub makes both downloads: Actions > Downloads > Run workflow (`.github/workflows/package.yml`, which also lists the
+packages they need). The same by hand:
+
+    bash tool/package-linux.sh   # build-linux/Descent-Warpdrive-Linux.tar.gz
+    bash tool/package-mac.sh     # build-mac/Descent-Warpdrive-Mac.zip, for the kind of Mac it's run on
+
+The logos and icons are in `branding`.
+
 ## Other ways
 
-These are DXX-Redux's own instructions. The portals are only in `d1`, and have only been built and tried on Windows.
+These are DXX-Redux's own instructions. The portals are only in `d1`.
 
 ### Visual Studio
 

@@ -8,7 +8,7 @@
 // Generated from the TEXTINCLUDE 2 resource.
 //
 #include "windows.h"
-IDI_DXX_ICON            ICON                    "d1x-rebirth.ico"
+IDI_DXX_ICON            ICON                    "../../../branding/D1/icon/windows/D1-icon-color.ico"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "d1x-redux.exe.manifest"
 
@@ -40,7 +40,7 @@ END
 2 TEXTINCLUDE
 BEGIN
     "#include ""windows.h""\r\n"
-	"IDI_DXX_ICON            ICON                    ""d1x-rebirth.ico""\r\n"
+	"IDI_DXX_ICON            ICON                    ""../../../branding/D1/icon/windows/D1-icon-color.ico""\r\n"
     "\0"
 END
 
