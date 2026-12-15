@@ -1,3 +1,10 @@
+D1: Warpdrive
+=============
+
+Descent 1 with portals. How to play and build it is in [WARPDRIVE.md](WARPDRIVE.md).
+
+It's made from DXX-Redux, whose own readme follows.
+
 DXX-Redux
 =========
 

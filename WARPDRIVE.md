@@ -46,6 +46,6 @@ public tracker unless you turn "Track this game" on, so join by address.
 Tests run on a hidden desktop and leave the mouse, keyboard and focus alone.
 
 In `d1/main`: `portal.c` is where they go and flying through, `portaldraw.c` how they look, `portalsound.c` how they sound
-and `portaltest.c` the test. The fire and impact sounds are in `d1/sounds` and built into the .exe.
+and `portaltest.c` the test. The fire, impact and open portal sounds are in `d1/sounds` and built into the .exe.
 
 `-pilot <name> -host <mission>` goes straight into a game of your own on that mission (anarchy, level 1, the usual settings); others can join as it goes.
