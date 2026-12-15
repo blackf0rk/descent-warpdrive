@@ -34,6 +34,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "textures.h"
 #include "byteswap.h"
 #include "object.h"
+#include "portal.h"
 #include "physics.h"
 #include "slew.h"
 #include "render.h"
@@ -1609,6 +1610,8 @@ void start_player_death_sequence(object *player)
 	Assert(player == ConsoleObject);
 	if ((Player_is_dead != 0) || (Dead_player_camera != NULL))
 		return;
+
+	portals_drop_own();
 
 	//Assert(Player_is_dead == 0);
 	//Assert(Dead_player_camera == NULL);

@@ -36,7 +36,7 @@ void net_udp_send_obs_quit();
 #define TRACKER_ADDR_DEFAULT "retro-tracker.game-server.cc"
 #define TRACKER_PORT_DEFAULT 42420
 #endif
-#define UDP_REQ_ID "D1XR" // ID string for a request packet
+#define UDP_REQ_ID "D1WD" // ID string for a request packet
 #define UDP_MAX_NETGAMES 900
 #define UDP_NETGAMES_PPAGE 12 // Netgames on one page of Netlist
 #define UDP_NETGAMES_PAGES 75 // Pages available on Netlist (UDP_MAX_NETGAMES/UDP_NETGAMES_PPAGE)

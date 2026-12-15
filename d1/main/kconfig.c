@@ -125,7 +125,7 @@ const ubyte DefaultKeySettings[3][MAX_CONTROLS] = {
 {0x0,0x1,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x1,0x0,0x0,0x0,0xff,0x0,0xff,0x0,0xff,0x0,0xff,0x0,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x0,0x0},
 {0x0,0x1,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x1,0x0,0x0,0x0,0xff,0x0,0xff,0x0,0xff,0x0,0xff,0x0,0xff,0xff,0xff,0xff,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0},
 };
-const ubyte DefaultKeySettingsD1X[MAX_D1X_CONTROLS] = { 0x2,0xff,0xff,0x3,0xff,0xff,0x4,0xff,0xff,0x5,0xff,0xff,0x6,0xff,0xff,0x7,0xff,0xff,0x8,0xff,0xff,0x9,0xff,0xff,0xa,0xff,0xff,0xb,0xff,0xff };
+const ubyte DefaultKeySettingsD1X[MAX_D1X_CONTROLS] = { 0x2,0xff,0xff,0x3,0xff,0xff,0x4,0xff,0xff,0x5,0xff,0xff,0x6,0xff,0xff,0x7,0xff,0xff,0x8,0xff,0xff,0x9,0xff,0xff,0xa,0xff,0xff,0xb,0xff,0xff, 0x2e,0xff,0xff,0x2f,0xff,0xff /* C and V: portals */ };
 
 //	  id,  x,  y, w1, w2,  u,  d,   l, r,     text,   type, value
 kc_item kc_keyboard[NUM_KEY_CONTROLS] = {
@@ -262,9 +262,9 @@ kc_item kc_mouse[NUM_MOUSE_CONTROLS] = {
 	{ 28, 25,110, 85, 26, 27, 14, 12, 13,"Cycle Secondary", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.cycle_secondary_count },
 };
 kc_item kc_d1x[NUM_D1X_CONTROLS] = {
-	{  0, 15, 69,142, 26, 29,  3, 29,  1,"LASER CANNON", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
-	{  1, 15, 69,200, 26, 27,  4,  0,  2,"LASER CANNON", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
-	{  2, 15, 69,258, 26, 28,  5,  1,  3,"LASER CANNON", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
+	{  0, 15, 69,142, 26, 35,  3, 35,  1,"LASER CANNON", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
+	{  1, 15, 69,200, 26, 33,  4,  0,  2,"LASER CANNON", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
+	{  2, 15, 69,258, 26, 34,  5,  1,  3,"LASER CANNON", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
 	{  3, 15, 77,142, 26,  0,  6,  2,  4,"VULCAN CANNON", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
 	{  4, 15, 77,200, 26,  1,  7,  3,  5,"VULCAN CANNON", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
 	{  5, 15, 77,258, 26,  2,  8,  4,  6,"VULCAN CANNON", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
@@ -289,9 +289,15 @@ kc_item kc_d1x[NUM_D1X_CONTROLS] = {
 	{ 24, 15,133,142, 26, 21, 27, 23, 25,"SMART MISSILE", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
 	{ 25, 15,133,200, 26, 22, 28, 24, 26,"SMART MISSILE", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
 	{ 26, 15,133,258, 26, 23, 29, 25, 27,"SMART MISSILE", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
-	{ 27, 15,141,142, 26, 24,  1, 26, 28,"MEGA MISSILE", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
-	{ 28, 15,141,200, 26, 25,  2, 27, 29,"MEGA MISSILE", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
-	{ 29, 15,141,258, 26, 26,  0, 28,  0,"MEGA MISSILE", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
+	{ 27, 15,141,142, 26, 24, 30, 26, 28,"MEGA MISSILE", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
+	{ 28, 15,141,200, 26, 25, 31, 27, 29,"MEGA MISSILE", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
+	{ 29, 15,141,258, 26, 26, 32, 28, 30,"MEGA MISSILE", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
+	{ 30, 15,149,142, 26, 27, 33, 29, 31,"BLUE PORTAL", BT_KEY, 255, NULL, 0, &Controls.portal_blue_count },
+	{ 31, 15,149,200, 26, 28, 34, 30, 32,"BLUE PORTAL", BT_JOY_BUTTON, 255, NULL, 0, &Controls.portal_blue_count },
+	{ 32, 15,149,258, 26, 29, 35, 31, 33,"BLUE PORTAL", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.portal_blue_count },
+	{ 33, 15,157,142, 26, 30,  1, 32, 34,"ORANGE PORTAL", BT_KEY, 255, NULL, 0, &Controls.portal_orange_count },
+	{ 34, 15,157,200, 26, 31,  2, 33, 35,"ORANGE PORTAL", BT_JOY_BUTTON, 255, NULL, 0, &Controls.portal_orange_count },
+	{ 35, 15,157,258, 26, 32,  0, 34,  0,"ORANGE PORTAL", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.portal_orange_count },
 };
 
 void kc_drawitem( kc_item *item, int is_current );
@@ -1220,6 +1226,16 @@ int is_key_rotate_event(d_event *event) {
 	return 0; 
 }
 
+// The portals' buttons, after the weapons' in the same table
+static void kc_press_portal(int type, int value)
+{
+	int i;
+
+	for (i = FIRST_PORTAL_CONTROL; i < NUM_D1X_CONTROLS; i++)
+		if (kc_d1x[i].type == type && kc_d1x[i].value < 255 && kc_d1x[i].value == value)
+			*kc_d1x[i].ci_count_ptr = 1;
+}
+
 void kconfig_read_controls(d_event *event, int automap_flag)
 {
 	// Don't read from the controls if we are locked into observing a specific player.
@@ -1264,6 +1280,8 @@ void kconfig_read_controls(d_event *event, int automap_flag)
 			}
 		
 			if (!automap_flag && event->type == EVENT_KEY_COMMAND)
+				kc_press_portal(BT_KEY, event_key_get_raw(event));
+			if (!automap_flag && event->type == EVENT_KEY_COMMAND)
 				for (i = 0, j = 0; i < 28; i += 3, j++)
 					if (kc_d1x[i].value < 255 && kc_d1x[i].value == event_key_get_raw(event))
 					{
@@ -1291,6 +1309,8 @@ void kconfig_read_controls(d_event *event, int automap_flag)
 				}
 			}
 			if (!automap_flag && event->type == EVENT_JOYSTICK_BUTTON_DOWN)
+				kc_press_portal(BT_JOY_BUTTON, event_joystick_get_button(event));
+			if (!automap_flag && event->type == EVENT_JOYSTICK_BUTTON_DOWN)
 				for (i = 1, j = 0; i < 29; i += 3, j++)
 					if (kc_d1x[i].value < 255 && kc_d1x[i].value == event_joystick_get_button(event))
 					{
@@ -1317,6 +1337,8 @@ void kconfig_read_controls(d_event *event, int automap_flag)
 						*kc_mouse[i].ci_count_ptr += 1;
 				}
 			}
+			if (!automap_flag && event->type == EVENT_MOUSE_BUTTON_DOWN)
+				kc_press_portal(BT_MOUSE_BUTTON, event_mouse_get_button(event));
 			if (!automap_flag && event->type == EVENT_MOUSE_BUTTON_DOWN)
 				for (i = 2, j = 0; i < 30; i += 3, j++)
 					if (kc_d1x[i].value < 255 && kc_d1x[i].value == event_mouse_get_button(event))

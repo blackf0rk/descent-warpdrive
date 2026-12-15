@@ -45,6 +45,7 @@ char copyright[] = "DESCENT   COPYRIGHT (C) 1994,1995 PARALLAX SOFTWARE CORPORAT
 #include "3d.h"
 #include "bm.h"
 #include "inferno.h"
+#include "portal.h"
 #include "dxxerror.h"
 #include "game.h"
 #include "segment.h"		//for Side_to_verts
@@ -454,7 +455,13 @@ int main(int argc, char *argv[])
 
 
 		Game_mode = GM_GAME_OVER;
+#ifdef PORTAL_TEST
+		portaltest_pilot();
+#endif
 		DoMenu();
+#ifdef PORTAL_TEST
+		portaltest_start();
+#endif
 
 	setjmp(LeaveEvents);
 	while (window_get_front())

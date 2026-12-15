@@ -64,10 +64,12 @@ extern int multi_protocol; // set and determinate used protocol
 #define MULTI_PROTO_UDP 1 // UDP protocol
 
 // What version of the multiplayer protocol is this? Increment each time something drastic changes in Multiplayer without the version number changes. Can be reset to 0 each time the version of the game changes
-#define MULTI_PROTO_VERSION 30005 // Redux 1.1
+#define MULTI_PROTO_VERSION 31701 // D1: Warpdrive (its own: stock Redux 1.1 is 30005)
 
 // PROTOCOL VARIABLES AND DEFINES - END
 
+
+#define MULTI_PORTALS_LEN (5 + 2*(2 + 3*12)) // portal.c
 
 #define define_multiplayer_command(NAME,SIZE)	NAME,
 
@@ -125,6 +127,8 @@ extern int multi_protocol; // set and determinate used protocol
 	VALUE(MULTI_REPAIR               , 11)  \
 	VALUE(MULTI_SHIP_STATUS          , 29)  \
 	VALUE(MULTI_CREATE_EXPLOSION2    , 24)  \
+	VALUE(MULTI_PORTALS              , MULTI_PORTALS_LEN)	\
+	VALUE(MULTI_PORTAL_WARP          , 4)	\
 	AFTER
 for_each_multiplayer_command(enum {, define_multiplayer_command, });
 

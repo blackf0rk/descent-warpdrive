@@ -67,6 +67,8 @@ typedef struct Arg
 	const char *MplUdpHostAddr;
 	int MplUdpHostPort;
 	int MplUdpMyPort;
+	char *PortalTest; // -portal_test, -portal_mission: portaltest.c
+	char *PortalMission;
 #ifdef USE_TRACKER
 	const char *MplTrackerAddr;
 	int MplTrackerPort;

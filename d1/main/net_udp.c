@@ -33,6 +33,7 @@
 #include "net_udp.h"
 #include "game.h"
 #include "multi.h"
+#include "portal.h"
 #include "endlevel.h"
 #include "palette.h"
 #include "cntrlcen.h"
@@ -630,10 +631,7 @@ int udp_receive_packet(int socknum, ubyte *text, int len, struct _sockaddr *send
 /* Tracker initialization */
 int udp_tracker_init()
 {
-	int tracker_port = d_rand() % 0xffff;
-
-	while (tracker_port <= 1024)
-		tracker_port = d_rand() % 0xffff;
+	int tracker_port = 0; // any free one: two games started on one PC would pick the same "random" one
 
 	// Zero it out
 	memset( &TrackerSocket, 0, sizeof( TrackerSocket ) );
@@ -1135,6 +1133,10 @@ static int manual_join_game_handler(newmenu *menu, d_event *event, direct_join *
 			break;
 			
 		case EVENT_IDLE:
+#ifdef PORTAL_TEST
+			if (portaltest_on() && !dj->connecting)
+				portaltest_press_enter();
+#endif
 			if (dj->connecting)
 			{
 				if (net_udp_game_connect(dj))
@@ -3696,6 +3698,20 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 	
 	Assert(Network_status == NETSTAT_STARTING);
 
+#ifdef PORTAL_TEST
+	static fix64 test_ready;
+	if (portaltest_on() && N_players >= 2 && test_ready >= 0)
+	{
+		if (!test_ready)
+			test_ready = timer_query();
+		else if (timer_query() > test_ready + F1_0)
+		{
+			test_ready = -1;
+			portaltest_press_enter();
+		}
+	}
+#endif
+
 	for (i=1; i<nitems; i++ ) {
 		if ( (i>= N_players) && (menus[i].value) ) {
 			menus[i].value = 0;
@@ -4128,6 +4144,15 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 	newmenu_item *menus = newmenu_get_items(menu);
 	int citem = newmenu_get_citem(menu);
 
+#ifdef PORTAL_TEST
+	static int test_started;
+	if (portaltest_on() && !test_started && event->type == EVENT_IDLE)
+	{
+		test_started = 1;
+		portaltest_press_enter();
+	}
+#endif
+
 	switch (event->type)
 	{
 		case EVENT_NEWMENU_CHANGED:
@@ -4340,7 +4365,7 @@ void netgame_set_defaults(void)
 	Netgame.GaussAmmoStyle = GAUSS_STYLE_DEPLETING;
 
 #ifdef USE_TRACKER
-	Netgame.Tracker = 1;
+	Netgame.Tracker = 0; // other ports' players would see the game and couldn't join it
 #endif
 }
 
@@ -7601,6 +7626,10 @@ int net_udp_show_game_info()
 	int c;
 	netgame_info *netgame = &Netgame;
 
+#ifdef PORTAL_TEST
+	if (portaltest_on())
+		return 1;
+#endif
 	memset(info,0,sizeof(char)*256);
 
 	info+=sprintf(info,"\nConnected to\n\"%s\"\n",netgame->game_name);

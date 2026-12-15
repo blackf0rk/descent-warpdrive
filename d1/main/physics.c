@@ -21,6 +21,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "segment.h"
 #include "object.h"
 #include "physics.h"
+#include "portal.h"
 #include "key.h"
 #include "game.h"
 #include "collide.h"
@@ -748,6 +749,14 @@ void do_physics_sim(object *obj)
 				vms_vector moved_v;
 				fix hit_speed=0,wall_part=0;
 
+				// A portal, and the ship's through it: on from there with what's left of the frame
+				if (portal_warp_object(obj, &hit_info.hit_wallnorm, &start_pos)) {
+					orig_segnum = obj->segnum;
+					fate = HIT_NONE;
+					try_again = 1;
+					break;
+				}
+
 				// Find hit speed	
 
 				vm_vec_sub(&moved_v,&obj->pos,&save_pos);
@@ -829,6 +838,10 @@ void do_physics_sim(object *obj)
 					old_vel = obj->mtype.phys_info.velocity;
 
 					collide_two_objects( obj, &Objects[hit_info.hit_object], &pos_hit);
+#ifdef PORTAL_TEST
+					if (obj == ConsoleObject || &Objects[hit_info.hit_object] == ConsoleObject)
+						portaltest_hit(obj == ConsoleObject ? hit_info.hit_object : objnum);
+#endif
 
 				}
 
@@ -900,6 +913,11 @@ void do_physics_sim(object *obj)
 	{	
 		vms_vector moved_vec;
 		vm_vec_sub(&moved_vec,&obj->pos,&start_pos);
+#ifdef PORTAL_TEST
+		if (obj == ConsoleObject)
+			portaltest_stopped(fate, count, f2fl(vm_vec_mag(&obj->mtype.phys_info.velocity)), f2fl(fixdiv(vm_vec_mag(&moved_vec), FrameTime)),
+				fate == HIT_OBJECT ? hit_info.hit_object : -1, f2fl(sim_time));
+#endif
 		vm_vec_copy_scale(&obj->mtype.phys_info.velocity,&moved_vec,fixdiv(f1_0,FrameTime));
 	}
 

@@ -27,6 +27,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "bm.h"
 #include "texmap.h"
 #include "render.h"
+#include "portal.h"
 #include "game.h"
 #include "object.h"
 #include "laser.h"
@@ -1428,6 +1429,7 @@ void render_frame(fix eye_offset)
 	}
 
 	render_mine(start_seg_num,eye_offset);
+	portals_render();
 
 	g3_end_frame();
 }

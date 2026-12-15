@@ -39,14 +39,16 @@ typedef struct _control_info {
 	ubyte fire_primary_state, fire_primary_count, fire_secondary_state, fire_secondary_count, fire_flare_count, drop_bomb_count;
 	ubyte automap_state, automap_count;
 	ubyte cycle_primary_count, cycle_secondary_count, select_weapon_count;
+	ubyte portal_blue_count, portal_orange_count;
 	fix joy_axis[JOY_MAX_AXES], raw_joy_axis[JOY_MAX_AXES], mouse_axis[3], raw_mouse_axis[3];
 } control_info;
 
 #define CONTROL_USING_JOYSTICK	1
 #define CONTROL_USING_MOUSE		2
 #define MOUSEFS_DELTA_RANGE 512
-#define NUM_D1X_CONTROLS    30
-#define MAX_D1X_CONTROLS    30
+#define NUM_D1X_CONTROLS    36 // ten weapons, then the two portals: a key, a joystick and a mouse button each
+#define MAX_D1X_CONTROLS    36
+#define FIRST_PORTAL_CONTROL 30
 #define NUM_KEY_CONTROLS 50
 #define NUM_JOYSTICK_CONTROLS 48
 #define NUM_MOUSE_CONTROLS 29

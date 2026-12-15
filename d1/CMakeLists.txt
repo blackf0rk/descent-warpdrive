@@ -12,6 +12,7 @@ option(IPV6 "Enable IPv6 compability [default: OFF]" OFF)
 option(UDP "Enable UDP support [default: ON]" ON)
 option(TRACKER "Enable Tracker support (requires UDP) [default: ON]" ON)
 option(PNG "Build with PNG support for screenshots and textures [default: ON]" ON)
+option(PORTAL_TEST "Add -portal_test, which flies through portals by itself [default: OFF]" OFF)
 option(OPENGLMERGE "Use an OpenGL shader for texmerge [default: ON]" ON)
 
 set(CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL} -DRELEASE")

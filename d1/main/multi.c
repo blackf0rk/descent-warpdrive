@@ -23,6 +23,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 
 #include "game.h"
 #include "multi.h"
+#include "portal.h"
 #include "object.h"
 #include "laser.h"
 #include "fuelcen.h"
@@ -2637,6 +2638,7 @@ void multi_disconnect_player(int pnum)
 		}
 	}
 
+	portals_clear(pnum);
 	Players[pnum].connected = CONNECT_DISCONNECTED;
 	if (Current_obs_player == pnum) {
 		reset_obs();
@@ -5293,6 +5295,10 @@ multi_process_data(const ubyte *buf, int len)
 			multi_do_ship_status(buf); break;
 		case MULTI_CREATE_EXPLOSION2:
 			multi_do_create_explosion2(buf); break;
+		case MULTI_PORTALS:
+			if (!Endlevel_sequence) multi_do_portals(buf); break;
+		case MULTI_PORTAL_WARP:
+			if (!Endlevel_sequence) multi_do_portal_warp(buf); break;
 		default:
 			Int3();
 	}

@@ -29,6 +29,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "gr.h"
 #include "inferno.h"
 #include "game.h"
+#include "portal.h"
 #include "key.h"
 #include "object.h"
 #include "physics.h"
@@ -1163,6 +1164,8 @@ void GameProcessFrame(void)
 	{ // Note the link to above!
 
 		Players[Player_num].homing_object_dist = -1;		//	Assume not being tracked.  Laser_do_weapon_sequence modifies this.
+
+		portals_frame();
 
 		object_move_all();
 		powerup_grab_cheat_all();

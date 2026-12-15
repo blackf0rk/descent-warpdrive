@@ -1288,6 +1288,14 @@ int object_intersects_wall(object *objp)
 	return sphere_intersects_wall(&objp->pos,objp->segnum,objp->size,NULL,NULL,NULL);
 }
 
+//Is anything solid within rad of this point?
+int point_near_wall(vms_vector *pnt,int segnum,fix rad)
+{
+	n_segs_visited = 0;
+
+	return sphere_intersects_wall(pnt,segnum,rad,NULL,NULL,NULL);
+}
+
 int object_intersects_wall_d(object *objp,int *hseg,int *hside,int *hface)
 {
 	n_segs_visited = 0;
