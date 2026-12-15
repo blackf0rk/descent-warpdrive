@@ -4,7 +4,7 @@
 
 ![Portal kills in multiplayer: fire a portal, dive in, come out behind someone, blow them up](docs/images/fight.webp)
 
-**It's Descent 1, with portals.**
+**It's Descent 1, with portals.** [enspiar.com/descent-warpdrive](https://enspiar.com/descent-warpdrive)
 
 ## The rules
 
