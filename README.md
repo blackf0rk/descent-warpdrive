@@ -21,7 +21,7 @@ That's it. Go ruin someone's day.
 You need your own Descent 1, from [GOG](https://www.gog.com/en/game/descent) or [Steam](https://store.steampowered.com/app/273570). Install it and Warpdrive finds it by itself.
 
 - **Windows:** run it, click **Let's go**. *(Windows warns you? Click More info > Run anyway.)*
-- **Mac:** open it, drag the game onto Applications. *(Mac won't open it? System Settings > Privacy & Security > Open Anyway.)*
+- **Mac:** open it, drag the game onto Applications.
 - **Linux:** unpack it, double-click `Descent Warpdrive.AppImage`.
 
 ## Play
