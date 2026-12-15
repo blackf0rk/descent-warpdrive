@@ -45,6 +45,7 @@ char copyright[] = "DESCENT   COPYRIGHT (C) 1994,1995 PARALLAX SOFTWARE CORPORAT
 #include "3d.h"
 #include "bm.h"
 #include "inferno.h"
+#include "finddescent.h"
 #include "portal.h"
 #include "dxxerror.h"
 #include "game.h"
@@ -331,6 +332,9 @@ int main(int argc, char *argv[])
 	PHYSFSX_listSearchPathContent();
 	
 	if (!PHYSFSX_checkSupportedArchiveTypes())
+		return(0);
+
+	if (!find_descent())
 		return(0);
 
 	if (! PHYSFSX_contfile_init("descent.hog", 1)) {

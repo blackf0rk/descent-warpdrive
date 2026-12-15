@@ -35,6 +35,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "physfsx.h"
 
 struct Cfg GameCfg;
+int NoScreenSizeYet;
 
 static const char DigiVolumeStr[] = "DigiVolume";
 static const char MusicVolumeStr[] = "MusicVolume";
@@ -103,6 +104,7 @@ int ReadConfigFile()
 	GameCfg.GammaLevel = 0;
 	memset(GameCfg.LastPlayer,0,CALLSIGN_LEN+1);
 	memset(GameCfg.LastMission,0,MISSION_NAME_LEN+1);
+	NoScreenSizeYet = 1;
 	GameCfg.ResolutionX = 640;
 	GameCfg.ResolutionY = 480;
 	GameCfg.AspectX = 3;
@@ -204,8 +206,10 @@ int ReadConfigFile()
 				p = strchr( GameCfg.LastMission, '\n');
 				if ( p ) *p = 0;
 			}
-			else if (!strcmp(token, ResolutionXStr))
+			else if (!strcmp(token, ResolutionXStr)) {
 				GameCfg.ResolutionX = strtol(value, NULL, 10);
+				NoScreenSizeYet = 0;
+			}
 			else if (!strcmp(token, ResolutionYStr))
 				GameCfg.ResolutionY = strtol(value, NULL, 10);
 			else if (!strcmp(token, AspectXStr))

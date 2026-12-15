@@ -6,7 +6,7 @@ With the Visual Studio 2022 build tools, their vcpkg and PowerShell 7:
 
     pwsh tool/build.ps1          # build\main\d1x-redux.exe
     pwsh tool/build.ps1 -Test    # the same with the portal test in it, in build\test\main
-    pwsh tool/package.ps1        # the download for players, build\Descent-Warpdrive-Windows.zip
+    pwsh tool/package.ps1        # zipped up for players, build\Descent-Warpdrive-Windows.zip
     pwsh tool/test.ps1           # two games that fly through portals by themselves, and what went wrong
     pwsh tool/test.ps1 -Show     # pictures of portals, in build\test\show\screenshots
     pwsh tool/test.ps1 -Shots    # every weapon, homing, and portals fired as a player does
@@ -24,10 +24,12 @@ and `portaltest.c` the test. The fire, impact and open portal sounds are in `d1/
 
 ## Linux and Mac
 
-`.gitlab-ci.yml` makes all three downloads and lists the packages they need. The same by hand:
+`.gitlab-ci.yml` makes every download and lists the packages they need. The same by hand:
 
     bash tool/package-linux.sh   # build-linux/Descent-Warpdrive-Linux.tar.gz
-    bash tool/package-mac.sh     # build-mac/Descent-Warpdrive-Mac.zip, for both kinds of Mac
+    bash tool/package-mac.sh     # build-mac/Descent-Warpdrive-Mac.dmg, for both kinds of Mac
+
+The Windows installer is made on Linux too, from the zip: `bash tool/package-installer.sh`, with `nsis` and `unzip`.
 
 The logos and icons are in `branding`.
 

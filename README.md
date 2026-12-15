@@ -1,63 +1,62 @@
-# Descent Warpdrive
+<h1><img src="branding/Descent-Warpdrive/logo-full/svg/Descent-full-split.svg" alt="Descent Warpdrive" width="560"></h1>
 
-**Descent 1 with portals.** It's the latest version of [DXX-Redux](https://github.com/dxx-redux/dxx-redux) (1.1) with
-portals added. That's it: same game, same controls, same settings.
+### Shoot a hole in the wall. Fly through it. Blow them up from behind.
 
-![Firing a portal and flying through it](docs/images/fly.webp)
+![Portal kills in multiplayer: fire a portal, dive in, come out behind someone, blow them up](docs/images/fight.webp)
 
-## [Download for Windows](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Windows.zip)
+**It's Descent 1, with portals.**
 
-You need Windows 10 or 11, and your own copy of Descent 1 ([GOG](https://www.gog.com/en/game/descent) sells it).
+## The rules
 
-## Setup
+1. **You get two portals,** blue and orange. Fly in one, come out the other.
+2. **Anyone can fly through yours. Only you can see them.**
+3. **Your shots go through too.** Homing missiles chase people through.
 
-1. **Unzip the download** anywhere you like.
-2. **Copy two files from your Descent 1 folder into it:** `descent.hog` and `descent.pig`.
-   - *GOG Galaxy:* right-click Descent > Manage installation > Show folder.
-   - *Steam:* right-click Descent > Manage > Browse local files.
-3. **Double-click `Descent Warpdrive`,** type a name for your pilot, and play.
+That's it. Go ruin someone's day.
 
-If Windows says it protected your PC, that's because the program isn't signed. Click **More info**, then **Run anyway**.
+## Get it
 
-If the picture is blurry, pick your screen's size under **Options > Screen resolution**.
+### **[Windows](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Setup.exe)** · **[Mac](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Mac.dmg)** · **[Linux](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Linux.tar.gz)**
 
-Already have maps? Put them in the `missions` folder.
+You need your own Descent 1, from [GOG](https://www.gog.com/en/game/descent) or [Steam](https://store.steampowered.com/app/273570). Install it and Warpdrive finds it by itself.
 
-## Portals
+- **Windows:** run it, click **Let's go**. *(Windows warns you? Click More info > Run anyway.)*
+- **Mac:** open it, drag the game onto Applications. *(Mac won't open it? System Settings > Privacy & Security > Open Anyway.)*
+- **Linux:** unpack it, double-click `Descent Warpdrive.AppImage`.
 
-| Key | |
-| --- | --- |
+## Play
+
+| Press | |
+| :-: | --- |
 | **C** | Fire the blue portal |
 | **V** | Fire the orange portal |
 
-Put one on a wall, put the other on another wall, and fly through.
+**Get your friends in:** everyone needs Warpdrive.
 
-- You see the other side through them, live.
-- Your shots go through too, and homing missiles chase through them.
-- **Anyone can fly through your portals, but only you can see them.**
+- **Host:** Multiplayer > Host Game.
+- **Join on the same network:** Multiplayer > Find LAN/Online Games.
+- **Join over the internet:** Multiplayer > Join Game Manually, and type the host's IP address. The host forwards UDP port 42424 on their router.
 
-To use other keys, or a mouse or joystick button, go to **Options > Controls**, open Customize Keyboard, Mouse or Joystick,
-and set **Fire portal 1** and **Fire portal 2**.
+## Watch your back
+
+Portals show you the other side, live. Spot someone in there? Shoot them through it.
+
+![An enemy ship in plain view through a portal](docs/images/behind-you.jpg)
+
+Yes, you can watch yourself, too:
 
 | | |
 | --- | --- |
 | ![Your own ship and the other portal, seen through a portal](docs/images/laplace.jpg) | ![Your own ship from the side, through a portal around the corner](docs/images/mydeka.jpg) |
 | ![Two portals facing each other, with your own ship repeated between them](docs/images/flea.jpg) | ![Your own ship from the side, through a portal](docs/images/logic.jpg) |
 
-That's your own ship in there: put the two portals near each other and you can watch yourself.
+## Good to know
 
-## Playing with friends
+- **Other keys, mouse or joystick:** Options > Controls > Customize, then **Fire portal 1** and **Fire portal 2**.
+- **Your own maps:** put them in a `missions` folder where your Descent 1 is. Ones already there just show up.
+- **No installer, please:** here's a [zip for Windows](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Windows.zip).
+- **Runs on:** Windows 10, macOS 11, or a 64-bit Linux from 2022, or newer.
 
-Everyone needs Descent Warpdrive. It can't join games hosted in other versions of Descent.
+[How portals work](docs/PORTALS.md) · [Build it yourself](docs/BUILDING.md) · [License](COPYING.txt)
 
-- **Host:** Multiplayer > Host Game. Over the internet, forward UDP port 42424 on your router and give your friends your IP
-  address.
-- **Join:** Multiplayer > Join Game Manually, and type the host's address. On the same network, use Find LAN/Online Games.
-
-## More
-
-- [How portals work, and what they can't do yet](docs/PORTALS.md)
-- [Building it yourself](docs/BUILDING.md)
-- [License](COPYING.txt)
-
-Made from [DXX-Redux](https://github.com/dxx-redux/dxx-redux). The maps in the pictures are Laplace, Mydeka, Flea and Logic.
+Everything that isn't a portal is [DXX-Redux](https://github.com/dxx-redux/dxx-redux) 1.1. Maps in the pictures: Laplace, Flea, Mydeka and Logic.

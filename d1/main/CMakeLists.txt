@@ -34,6 +34,7 @@ add_executable (d1x-redux
     hostage.c
     hud.c
     inferno.c
+    finddescent.c
     kconfig.c
     kmatrix.c
     laser.c
@@ -106,7 +107,7 @@ if(WIN32)
     target_link_libraries(d1x-redux PUBLIC glu32 winmm ws2_32 dbghelp)
     target_link_libraries(d1x-redux PRIVATE arch_win32)
     target_sources(d1x-redux PRIVATE
-        ${CMAKE_SOURCE_DIR}/../branding/D1/icon/windows/D1-icon-color.ico
+        ${CMAKE_SOURCE_DIR}/../branding/D1/icon/windows/D1-icon-orange.ico
         ${CMAKE_SOURCE_DIR}/arch/win32/d1x-rebirth.rc
         )
     set(CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG} /NODEFAULTLIB:msvcrt.lib")

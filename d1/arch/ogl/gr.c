@@ -798,6 +798,23 @@ int gr_init(int mode)
 	ogl_init_load_library();
 #endif
 
+	if (NoScreenSizeYet && !GameCfg.WindowMode && !GameArg.SysWindow)
+	{
+		const SDL_VideoInfo *desktop = SDL_GetVideoInfo();
+
+		if (desktop && desktop->current_w >= 640 && desktop->current_h >= 480)
+		{
+			int w = desktop->current_w, h = desktop->current_h, a = w, b = h, t;
+
+			while (b) { t = a % b; a = b; b = t; }
+			GameCfg.ResolutionX = w;
+			GameCfg.ResolutionY = h;
+			GameCfg.AspectX = h / a; // this way round
+			GameCfg.AspectY = w / a;
+			Game_screen_mode = SM(w, h);
+		}
+	}
+
 	if (!GameCfg.WindowMode && !GameArg.SysWindow)
 		sdl_video_flags|=SDL_FULLSCREEN;
 

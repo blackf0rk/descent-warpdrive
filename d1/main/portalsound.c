@@ -185,8 +185,11 @@ static int load_warp_sound_from(FILE *f)
 static void load_warp_sound(void)
 {
 	char path[PATH_MAX];
+	const char *descent = PHYSFS_getRealDir("descent.hog"); // wherever it was found (finddescent.c)
 	int i;
 
+	if (!descent)
+		descent = PHYSFS_getRealDir("DESCENT.HOG");
 	for (i = 0; i < 4 && Ids[PORTAL_SOUND_WARP] == -1; i++)
 	{
 		FILE *f;
@@ -195,8 +198,8 @@ static void load_warp_sound(void)
 			snprintf(path, sizeof(path), "%s/descent2.s22", GameArg.PortalD2Dir);
 		else if (i == 1 && PHYSFSX_exists("descent2.s22", 1))
 			PHYSFSX_getRealPath("descent2.s22", path);
-		else if (i >= 2 && GameArg.SysHogDir)
-			snprintf(path, sizeof(path), "%s/%s/descent2.s22", GameArg.SysHogDir, i == 2 ? "../Descent 2" : "../Descent2");
+		else if (i >= 2 && descent)
+			snprintf(path, sizeof(path), "%s/%s/descent2.s22", descent, i == 2 ? "../Descent 2" : "../Descent2");
 		else
 			continue;
 		if (!(f = fopen(path, "rb")))
