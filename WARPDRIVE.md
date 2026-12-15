@@ -31,3 +31,5 @@ public tracker unless you turn "Track this game" on, so join by address.
     pwsh tool/test.ps1           # two games that fly through portals by themselves, and what went wrong
 
 The portals are in `d1/main/portal.c`, the test in `d1/main/portaltest.c`.
+
+`-pilot <name> -host <mission>` goes straight into a game of your own on that mission (anarchy, level 1, the usual settings); others can join as it goes.

@@ -105,6 +105,7 @@ void print_commandline_help()
 	printf( "  -nohogdir                     don't try to use shared data directory\n");
 	printf( "  -use_players_dir              put player files and saved games in Players subdirectory\n");
 	printf( "  -lowmem                       Lowers animation detail for better performance with\n\t\t\t\tlow memory\n");
+	printf( "  -host <s>                     Host a game on mission <s> straight away (with -pilot)\n");
 	printf( "  -pilot <s>                    Select pilot <s> automatically\n");
 	printf( "  -autodemo                     Start in demo mode\n");
 	printf( "  -window                       Run the game in a window\n");
@@ -462,6 +463,8 @@ int main(int argc, char *argv[])
 #ifdef PORTAL_TEST
 		portaltest_start();
 #endif
+		if (GameArg.MplHost)
+			net_udp_host_now(GameArg.MplHost);
 
 	setjmp(LeaveEvents);
 	while (window_get_front())

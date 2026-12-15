@@ -67,6 +67,7 @@ typedef struct Arg
 	const char *MplUdpHostAddr;
 	int MplUdpHostPort;
 	int MplUdpMyPort;
+	char *MplHost; // -host <mission>: straight into a game of your own on it
 	char *PortalTest; // -portal_test, -portal_mission: portaltest.c
 	char *PortalMission;
 #ifdef USE_TRACKER

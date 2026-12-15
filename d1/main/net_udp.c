@@ -4324,6 +4324,38 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 	return 0;
 }
 
+static int Host_now; // don't wait for players, they can join as it goes
+
+// Host an anarchy game on a mission's first level with the usual settings, without the menus (-host)
+int net_udp_host_now(char *mission)
+{
+	int i, ok;
+
+	if (!load_mission_by_name(mission))
+	{
+		nm_messagebox(TXT_ERROR, 1, TXT_OK, "No mission called %s", mission);
+		return 0;
+	}
+	multi_protocol = MULTI_PROTO_UDP;
+	net_udp_init();
+	net_udp_reset_connection_statuses();
+	change_playernum_to(0);
+	for (i = 1; i < MAX_PLAYERS; i++)
+		Players[i].callsign[0] = 0;
+	sprintf(Netgame.game_name, "%s%s", Players[Player_num].callsign, TXT_S_GAME);
+	snprintf(UDP_MyPort, sizeof(UDP_MyPort), "%d", GameArg.MplUdpMyPort ? GameArg.MplUdpMyPort : UDP_PORT_DEFAULT);
+	netgame_set_defaults();
+	strcpy(Netgame.mission_name, Current_mission_filename);
+	strcpy(Netgame.mission_title, Current_mission_longname);
+	Netgame.levelnum = 1;
+	Host_now = 1;
+	ok = net_udp_start_game();
+	Host_now = 0;
+	if (!ok)
+		net_udp_close();
+	return ok;
+}
+
 void netgame_set_defaults(void)
 {
 	Netgame.gamemode = 0;
@@ -5048,7 +5080,7 @@ GetPlayersAgain:
          while(j==opt_msg)
           {
 		  timer_update();
-            j=newmenu_do1( NULL, title, opts, m, net_udp_start_poll, NULL, 1 );
+            j=Host_now ? 0 : newmenu_do1( NULL, title, opts, m, net_udp_start_poll, NULL, 1 );
 
             if(j==opt_msg)
              {

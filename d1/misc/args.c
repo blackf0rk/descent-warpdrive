@@ -182,6 +182,7 @@ void ReadCmdArgs(void)
 	GameArg.MplUdpHostAddr		= get_str_arg("-udp_hostaddr", UDP_MANUAL_ADDR_DEFAULT);
 	GameArg.MplUdpHostPort		= get_int_arg("-udp_hostport", 0);
 	GameArg.MplUdpMyPort		= get_int_arg("-udp_myport", 0);
+	GameArg.MplHost			= get_str_arg("-host", NULL);
 	GameArg.PortalTest		= get_str_arg("-portal_test", NULL);
 	GameArg.PortalMission		= get_str_arg("-portal_mission", "CHAOS");
 #ifdef USE_TRACKER

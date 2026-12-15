@@ -8,6 +8,7 @@
 
 // Exported functions
 int net_udp_setup_game(void);
+int net_udp_host_now(char *mission);
 void net_udp_manual_join_game();
 void net_udp_list_join_game();
 int net_udp_objnum_is_past(int objnum);
