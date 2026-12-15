@@ -218,7 +218,12 @@ static void not_there(void)
 #else
 static int wants_to_show_it(void)
 {
-	return 1;
+	char line[PATH_MAX];
+
+	if (run("command -v zenity || command -v kdialog", line, sizeof(line)))
+		return 1;
+	fprintf(stderr, "Descent Warpdrive couldn't find Descent 1. Put descent.hog and descent.pig beside the game, or in ~/.d1x-redux\n");
+	return 0;
 }
 
 static int ask(char *dir, int size)
