@@ -15,6 +15,7 @@ CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "d1x-redux.exe.manifest"
 // Portals: fired, and landing (main/portalsound.c)
 301 RCDATA "../../sounds/portal-fire.wav"
 302 RCDATA "../../sounds/portal-impact.wav"
+303 RCDATA "../../sounds/portal-open.wav"
 
 /////////////////////////////////////////////////////////////////////////////
 #undef APSTUDIO_READONLY_SYMBOLS

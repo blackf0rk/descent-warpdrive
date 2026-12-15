@@ -1,8 +1,8 @@
 /*
- * D1: Warpdrive. What portals sound like: one fired, one landing on a wall, and a ship going through.
+ * D1: Warpdrive. What portals sound like: one fired, one landing on a wall, one that's open, and a ship going through.
  *
- * The first two are stereo and 16 bit, unlike the game's own sounds (digi_mixer.c plays those as they are), and come out
- * of the .exe, which d1/sounds is built into. Only the player firing hears them, as only they know where it went.
+ * The first three are stereo and 16 bit, unlike the game's own sounds (digi_mixer.c plays those as they are), and come out
+ * of the .exe, which d1/sounds is built into. Only the player whose it is hears them, as only they know where it is.
  */
 
 #ifdef _WIN32
@@ -24,6 +24,9 @@
 #include "object.h"
 #include "vclip.h"
 #include "game.h"
+#include "player.h"
+#include "endlevel.h"
+#include "newdemo.h"
 #include "digi.h"
 #include "sounds.h"
 #include "byteswap.h"
@@ -34,7 +37,13 @@
 #include "physfsx.h"
 #include "console.h"
 
-static int Ids[PORTAL_SOUNDS] = { -1, -1, -1 };
+static int Ids[PORTAL_SOUNDS] = { -1, -1, -1, -1 };
+
+// An open one hums for as long as it's there
+#define OPEN_VOLUME   (F1_0*7/10)
+#define OPEN_DISTANCE (F1_0*128) // with that volume, gone at 112 units
+static int Open_sound[PORTAL_ENDS] = { -1, -1 };
+static vms_vector Open_pos[PORTAL_ENDS];
 
 #ifdef PORTAL_TEST
 char portal_sound_from[PATH_MAX];
@@ -193,6 +202,7 @@ void portal_sounds_load(void)
 	if ((Ids[PORTAL_SOUND_FIRE] = load_built_in(301)) == -1)
 		Ids[PORTAL_SOUND_FIRE] = SOUND_GOOD_SELECTION_SECONDARY;
 	Ids[PORTAL_SOUND_IMPACT] = load_built_in(302);
+	Ids[PORTAL_SOUND_OPEN] = load_built_in(303);
 }
 
 void portal_sound_fired(void)
@@ -209,4 +219,32 @@ void portal_sound_landed(const portal *p)
 	vm_vec_scale_add(&pos, &p->pos, &p->orient.fvec, F1_0*2);
 	if ((seg = find_point_seg(&pos, p->seg)) != -1 && Ids[PORTAL_SOUND_IMPACT] != -1)
 		digi_link_sound_to_pos(Ids[PORTAL_SOUND_IMPACT], seg, 0, &pos, 0, F1_0);
+}
+
+// Each of the player's own has its hum, at the wall it's on now. All sounds can be stopped by the game, on a new level say:
+// then it's started again.
+void portal_sounds_frame(void)
+{
+	int e;
+
+	for (e = 0; e < PORTAL_ENDS; e++)
+	{
+		const portal *p = portal_get(Player_num, e);
+		int open = p->active && !Endlevel_sequence && Newdemo_state != ND_STATE_PLAYBACK && Ids[PORTAL_SOUND_OPEN] != -1;
+		vms_vector pos;
+		int seg;
+
+		if (Open_sound[e] != -1 && (!open || memcmp(&Open_pos[e], &p->pos, sizeof(p->pos)) || !digi_has_linked_sound(Open_sound[e])))
+		{
+			digi_kill_linked_sound(Open_sound[e]);
+			Open_sound[e] = -1;
+		}
+		if (!open || Open_sound[e] != -1)
+			continue;
+		vm_vec_scale_add(&pos, &p->pos, &p->orient.fvec, F1_0*2);
+		if ((seg = find_point_seg(&pos, p->seg)) == -1)
+			continue;
+		Open_sound[e] = digi_link_sound_to_pos2(Ids[PORTAL_SOUND_OPEN], seg, 0, &pos, 1, OPEN_VOLUME, OPEN_DISTANCE);
+		Open_pos[e] = p->pos;
+	}
 }

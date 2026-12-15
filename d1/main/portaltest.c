@@ -6,6 +6,7 @@
  *   -portal_test join     joins it, and when the host has finished flies through the host's
  *   -portal_test solo     the same as host, alone in a single-player game
  *   -portal_test keys     binds portal keys on the controls screens, with pictures of those, and presses them
+ *   -portal_test hum      sits by an open portal, further and further off, and without it, to listen to
  *   -portal_test fire     fires five portals, one at a time, to listen to
  *   -portal_test shots    fires every weapon at portals, alone
  * What happens goes to ptest.txt, in the folder it was started in.
@@ -131,7 +132,7 @@ void portaltest_start(void)
 		pt_log("PTEST FAIL no mission %s\n", GameArg.PortalMission);
 		return;
 	}
-	if (!strcmp(role(), "solo") || !strcmp(role(), "show") || !strcmp(role(), "shots") || !strcmp(role(), "fire") || !strcmp(role(), "keys"))
+	if (!strcmp(role(), "solo") || !strcmp(role(), "show") || !strcmp(role(), "shots") || !strcmp(role(), "fire") || !strcmp(role(), "keys") || !strcmp(role(), "hum"))
 	{
 		Difficulty_level = 0;
 		StartNewGame(1);
@@ -1171,6 +1172,51 @@ static int keys(void)
 	return 0;
 }
 
+static int hum(void)
+{
+	static const struct { int off, seconds; } steps[] = { { 8, 60 }, { 30, 4 }, { 60, 4 }, { 90, 4 }, { 0, 4 }, { 8, 4 } };
+	static int step = -1, n;
+	static fix64 next;
+
+	if (step == -1)
+	{
+		// One with a long way straight out of it
+		for (; n < 4000; n++)
+		{
+			vms_vector pos, d;
+
+			portals_drop_own();
+			if (!place_somewhere(0))
+				continue;
+			vm_vec_scale_add(&pos, &portal_get(Player_num, 0)->pos, &portal_get(Player_num, 0)->orient.fvec, F1_0*90);
+			d = portal_get(Player_num, 0)->pos;
+			vm_vec_scale_add2(&d, &portal_get(Player_num, 0)->orient.fvec, F1_0*6);
+			if (room(&d, portal_get(Player_num, 0)->seg, &pos, F1_0*5))
+				break;
+		}
+		if (n == 4000)
+		{
+			pt_log("PTEST FAIL nowhere to listen\n");
+			return 1;
+		}
+	}
+	else if (GameTime64 < next)
+		return 0;
+	if (++step == sizeof(steps) / sizeof(steps[0]))
+		return 1;
+	if (!steps[step].off)
+		portals_drop_own();
+	else
+	{
+		if (!portal_get(Player_num, 0)->active && !portal_place(0)) // it's still looking at where it was
+			pt_log("PTEST FAIL can't put it back\n");
+		sit_at(portal_get(Player_num, 0), steps[step].off);
+	}
+	pt_log("PTEST hum: %d units off from %.2f for %d s\n", steps[step].off, f2fl((fix)GameTime64), steps[step].seconds);
+	next = GameTime64 + i2f(steps[step].seconds);
+	return 0;
+}
+
 static int is_at(const object *o, const portal *p, int d)
 {
 	vms_vector pos;
@@ -1273,6 +1319,13 @@ void portaltest_frame(void)
 	if (!strcmp(role(), "show"))
 	{
 		show();
+		return;
+	}
+
+	if (!strcmp(role(), "hum"))
+	{
+		if ((Done = hum()))
+			pt_log("PTEST solo done\n");
 		return;
 	}
 

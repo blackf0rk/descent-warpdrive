@@ -11,6 +11,7 @@ openings you put on walls, joined to each other. Anyone can fly through anyone's
 - Once both are up you see the other side through them, live, portals within portals included.
 - Firing one is free, takes a second to recharge, and moves that end if it's already somewhere. Only you see and hear it
   fired and landing: nobody else knows it's there. It goes through portals itself.
+- An open one hums, louder the nearer you are. That's only for you too.
 - They go on flat, solid wall with room for a ship in front. Near an edge, one moves over to fit. "The portal won't
   stick there" can mean the wall, or somebody's portal you can't see.
 - You come out the way you went in: the same speed, at the same angle to the wall, facing the same way relative to it.
@@ -39,6 +40,7 @@ public tracker unless you turn "Track this game" on, so join by address.
     pwsh tool/test.ps1 -Show     # pictures of portals, in build\test\show\screenshots
     pwsh tool/test.ps1 -Shots    # every weapon, homing, and portals fired as a player does
     pwsh tool/test.ps1 -Keys     # binds portal keys on the controls screens and presses them
+    pwsh tool/test.ps1 -Hum -Sound  # records an open portal from further and further off
     pwsh tool/test.ps1 -Quick    # two games, straight to one shooting the other through a portal
 
 Tests run on a hidden desktop and leave the mouse, keyboard and focus alone.

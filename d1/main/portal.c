@@ -413,6 +413,7 @@ void portals_frame(void)
 #ifdef PORTAL_TEST
 	portaltest_frame();
 #endif
+	portal_sounds_frame();
 
 	if (!can_use_portals())
 		return;

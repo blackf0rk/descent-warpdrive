@@ -59,10 +59,11 @@ int portal_sees(const vms_vector *from, int seg, const object *target, vms_vecto
 int portal_gun(const object *ship, vms_vector *pos, vms_vector *dir, int *seg); // laser.c
 
 // portalsound.c
-enum { PORTAL_SOUND_WARP, PORTAL_SOUND_FIRE, PORTAL_SOUND_IMPACT, PORTAL_SOUNDS };
+enum { PORTAL_SOUND_WARP, PORTAL_SOUND_FIRE, PORTAL_SOUND_IMPACT, PORTAL_SOUND_OPEN, PORTAL_SOUNDS };
 void portal_sounds_load(void);
 void portal_sound_fired(void);
 void portal_sound_landed(const portal *p);
+void portal_sounds_frame(void);
 int  portal_sound(int which);
 
 #ifdef NETWORK
