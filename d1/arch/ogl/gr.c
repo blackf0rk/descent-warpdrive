@@ -711,8 +711,8 @@ int ogl_init_load_library(void)
 void gr_set_attributes(void)
 {
 #ifndef OGLES
-	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16);
-	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
+	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); // 16 leaves things near walls flickering through them
+	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8); // for seeing through portals
 	SDL_GL_SetAttribute(SDL_GL_ACCUM_RED_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_ACCUM_GREEN_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_ACCUM_BLUE_SIZE,0);

@@ -105,6 +105,7 @@ void print_commandline_help()
 	printf( "  -nohogdir                     don't try to use shared data directory\n");
 	printf( "  -use_players_dir              put player files and saved games in Players subdirectory\n");
 	printf( "  -lowmem                       Lowers animation detail for better performance with\n\t\t\t\tlow memory\n");
+	printf( "  -d2dir <s>                    Descent 2's folder, for the sound of a portal\n");
 	printf( "  -host <s>                     Host a game on mission <s> straight away (with -pilot)\n");
 	printf( "  -pilot <s>                    Select pilot <s> automatically\n");
 	printf( "  -autodemo                     Start in demo mode\n");

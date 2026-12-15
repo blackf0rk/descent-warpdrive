@@ -395,16 +395,24 @@ void set_dynamic_light(void)
 	sbyte   render_vertex_flags[MAX_VERTICES];
 	int	render_seg,segnum, v;
 	static fix light_time; 
+	static int lit_this_frame;
 
 	Num_headlights = 0;
 
 	if (!Do_dynamic_light)
 		return;
 
+	if (Extra_view) { // through a portal: in the frames the player's own view is done in
+		if (!lit_this_frame)
+			return;
+	} else {
+	lit_this_frame = 0;
 	light_time += FrameTime;
 	if (light_time < (F1_0/60)) // it's enough to stress the CPU 60 times per second
 		return;
 	light_time = light_time - (F1_0/60);
+	lit_this_frame = 1;
+	}
 
 	memset(render_vertex_flags, 0, Highest_vertex_index+1);
 

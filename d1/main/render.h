@@ -96,5 +96,10 @@ void project_list(int nv, int *pointnumlist);
 
 void render_mine(int start_seg_num,fix eye_offset);
 
+// What's through a portal (portaldraw.c)
+extern int Extra_view;
+int render_seg_listed(int segnum);
+void render_extra_view(const vms_vector *eye, const int *segs, int n_segs, int left, int top, int right, int bot);
+
 #endif
 

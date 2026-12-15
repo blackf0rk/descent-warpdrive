@@ -10,6 +10,7 @@
  */
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #include "pstypes.h"
@@ -40,19 +41,21 @@
 #include "byteswap.h"
 #include "multi.h"
 #include "portal.h"
+#include "args.h"
+#include "bm.h"
+#include "piggy.h"
+#include "physfsx.h"
+#include "console.h"
 
 #define PORTAL_RANGE     (F1_0*1000) // how far off a wall can be
 #define PORTAL_RECHARGE  F1_0        // between placing one and the next
 #define PORTAL_KEEPALIVE (F1_0*3)    // how often the others are told where ours are, for whoever joined or missed it
-#define PORTAL_SIDES     32          // of the ring, as drawn
 #define PORTAL_FIT_STEPS 8           // tries between where it was aimed and the middle of that wall
 
 static portal Portals[MAX_PLAYERS][PORTAL_ENDS];
 static fix64 Next_place_time, Next_keepalive;
 int Portal_warps;
-#ifdef PORTAL_TEST
-const char *portal_why;
-#endif
+static void load_warp_sound(void);
 
 #ifdef NETWORK
 static ubyte Own_seq;                 // goes up each time ours change
@@ -84,6 +87,8 @@ void portals_new_level(void)
 		portals_clear(i);
 	Next_place_time = Next_keepalive = 0;
 	Portal_warps = 0;
+	portal_flashes_clear();
+	portal_sounds_load();
 }
 
 void portals_drop_own(void)
@@ -112,6 +117,13 @@ static int trace(const vms_vector *from, int seg, const vms_vector *to, fvi_info
 	fq.ignore_obj_list = NULL;
 	fq.flags = 0;
 	return find_vector_intersection(&fq, hit);
+}
+
+int portal_clear_line(const vms_vector *eye, int seg, const vms_vector *to)
+{
+	fvi_info hit;
+
+	return trace(eye, seg, to, &hit) == HIT_NONE;
 }
 
 // Solid rock: not a door, a grate, the way out or anything else that does something
@@ -219,7 +231,7 @@ int portal_place(int end)
 	Portals[Player_num][end].seg = hit.hit_side_seg;
 	Portals[Player_num][end].pos = c;
 	Portals[Player_num][end].orient = m;
-	digi_play_sample(SOUND_GOOD_SELECTION_SECONDARY, F1_0);
+	portal_sound_fired(&Portals[Player_num][end]);
 #ifdef NETWORK
 	if (Game_mode & GM_MULTI)
 		multi_send_portals(0);
@@ -238,6 +250,7 @@ void portals_frame(void)
 	int pressed = Controls.portal_blue_count || Controls.portal_orange_count;
 
 	Controls.portal_blue_count = Controls.portal_orange_count = 0;
+	portal_sounds_frame();
 
 #ifdef PORTAL_TEST
 	portaltest_frame();
@@ -262,7 +275,7 @@ void portals_frame(void)
 // Going through
 
 // A direction going in at one end, as it comes out of the other
-static void map_dir(vms_vector *out, const vms_vector *in, const portal *from, const portal *to)
+void portal_map_dir(vms_vector *out, const vms_vector *in, const portal *from, const portal *to)
 {
 	fix r = vm_vec_dot(in, &from->orient.rvec), u = vm_vec_dot(in, &from->orient.uvec), f = vm_vec_dot(in, &from->orient.fvec);
 
@@ -271,192 +284,233 @@ static void map_dir(vms_vector *out, const vms_vector *in, const portal *from, c
 	vm_vec_scale_add2(out, &to->orient.fvec, -f);
 }
 
-// Is the ship, up against a wall, up against this?
-static int at_portal(object *obj, const vms_vector *wall_norm, const portal *p)
+// The opening has no wall in it: a ship sinks in, and when its middle is nearly at the wall it carries on from the other
+// end, along the line it was flying. Until it's clear again it's "in the mouth" of one end or the other, and the wall
+// it's partly inside doesn't count.
+//
+// Everyone's ship does the first part in everyone's game, or they'd be seen bumping into the wall; only the player's own
+// goes on to the other end, and the others hear about that from its position as always.
+
+#define CROSSING   (F1_0*3/4)   // how near the wall a ship's middle gets: some walls bulge a little
+#define MOUTH      (F1_0*11/2)  // how far off the portal's middle it can be going in
+#define THROAT     (F1_0*22/5)  // and when it crosses
+
+typedef struct mouth
 {
-	vms_vector off, front;
-	fvi_info hit;
-	fix r, u, f;
+	const portal *in, *out;
+	int owner, end;
+	fix off;         // how far off the wall the ship's middle is
+	vms_vector side; // and how far off the portal's middle, along the wall
+	int aimed;       // the line it's flying goes through the hole, so it does, or has: its hull at a slant is no matter
+} mouth;
 
-	if (vm_vec_dot(wall_norm, &p->orient.fvec) < F1_0*9/10 || vm_vec_dot(&obj->mtype.phys_info.velocity, &p->orient.fvec) >= 0)
-		return 0;
-	if (vm_vec_dist_quick(&obj->pos, (vms_vector *)&p->pos) > PORTAL_RADIUS*3)
-		return 0;
-	vm_vec_sub(&off, &obj->pos, &p->pos);
-	r = vm_vec_dot(&off, &p->orient.rvec);
-	u = vm_vec_dot(&off, &p->orient.uvec);
-	f = vm_vec_dot(&off, &p->orient.fvec);
-	if (f < 0 || f > obj->size + F1_0 || fixmul(r, r) + fixmul(u, u) > fixmul(PORTAL_RADIUS, PORTAL_RADIUS))
-		return 0;
-
-	// Levels can have two places in the same spot ("4d"): be sure it's the one with the portal in it
-	vm_vec_scale_add(&front, &p->pos, &p->orient.fvec, F1_0);
-#ifdef PORTAL_TEST
-	{
-		static char why[80];
-		int fate = trace(&obj->pos, obj->segnum, &front, &hit);
-		snprintf(why, sizeof(why), "at it, trace %d to segment %d", fate, hit.hit_seg);
-		portal_why = why;
-	}
-#endif
-	return trace(&obj->pos, obj->segnum, &front, &hit) == HIT_NONE &&
-		(hit.hit_seg == p->seg || find_connect_side(&Segments[p->seg], &Segments[hit.hit_seg]) != -1);
+static void where_at(const portal *p, const vms_vector *pos, fix *off, vms_vector *side)
+{
+	vm_vec_sub(side, pos, &p->pos);
+	*off = vm_vec_dot(side, &p->orient.fvec);
+	vm_vec_scale_add2(side, &p->orient.fvec, -*off);
 }
 
-static void portal_flash(const portal *p)
+static int flying_through(const object *obj, const mouth *m)
+{
+	vms_vector along = obj->mtype.phys_info.velocity, there = m->side;
+	fix in = -vm_vec_dot(&along, &m->in->orient.fvec);
+
+	if (abs(in) < F1_0*2 || abs(in) < vm_vec_mag(&along) / 8)
+		return 0;
+	vm_vec_scale_add2(&along, &m->in->orient.fvec, in);
+	vm_vec_scale_add2(&there, &along, fixdiv(m->off, in)); // where the line meets the wall, ahead or behind
+	return vm_vec_mag(&there) < MOUTH;
+}
+
+// Is a ship that's here, and about to move by this much, in the mouth of a portal or going into one?
+static int find_mouth(object *obj, const vms_vector *move, mouth *m)
+{
+	int p, e;
+
+	if (obj->type != OBJ_PLAYER || (obj == ConsoleObject && !can_use_portals()))
+		return 0;
+	for (p = 0; p < MAX_PLAYERS; p++)
+		for (e = 0; e < PORTAL_ENDS; e++)
+		{
+			vms_vector front;
+			fvi_info hit;
+			fix in;
+
+			m->in = &Portals[p][e];
+			m->out = &Portals[p][!e];
+			if (!m->in->active || !m->out->active || vm_vec_dist_quick(&obj->pos, (vms_vector *)&m->in->pos) > PORTAL_RADIUS*4 + vm_vec_mag_quick((vms_vector *)move))
+				continue;
+			where_at(m->in, &obj->pos, &m->off, &m->side);
+			in = -vm_vec_dot(move, &m->in->orient.fvec);
+			if (m->off < -F1_0/4 || (m->off >= obj->size && m->off - in >= obj->size))
+				continue;
+			front = m->side; // as it is now, or will be when it gets to the wall
+			if (m->off > obj->size)
+			{
+				vms_vector along = *move;
+
+				vm_vec_scale_add2(&along, &m->in->orient.fvec, in);
+				vm_vec_scale_add2(&front, &along, fixdiv(m->off - obj->size, in));
+			}
+			m->aimed = flying_through(obj, m);
+			if (!m->aimed && vm_vec_mag(&front) > MOUTH)
+				continue;
+
+			// Levels can have two places in the same spot ("4d"): be sure it's the one with the portal in it
+			vm_vec_scale_add(&front, &m->in->pos, &m->in->orient.fvec, F1_0);
+			if (trace(&obj->pos, obj->segnum, &front, &hit) != HIT_NONE ||
+				!(hit.hit_seg == m->in->seg || find_connect_side(&Segments[m->in->seg], &Segments[hit.hit_seg]) != -1))
+				continue;
+			m->owner = p;
+			m->end = e;
+			return 1;
+		}
+	return 0;
+}
+
+// A ship is about to move this far. In a portal's mouth it's made thin enough not to touch the wall it's going into, and
+// if this takes it across, 1 is returned and to is where that happens.
+int portal_before_move(object *obj, const vms_vector *move, vms_vector *to, fix *rad)
+{
+	mouth m;
+	fix after;
+
+	if (!find_mouth(obj, move, &m))
+		return 0;
+	after = m.off + vm_vec_dot(move, &m.in->orient.fvec);
+	*rad = min(*rad, max(min(m.off, after) - F1_0*3/5, 0));
+	if (after > CROSSING || after >= m.off)
+		return 0;
+	vm_vec_scale_add(to, &obj->pos, move, m.off <= CROSSING ? 0 : fixdiv(m.off - CROSSING, m.off - after));
+	return 1;
+}
+
+// Out of the way of the rim, narrower the further in. The ship keeps its speed and direction whatever the rim does.
+static void clear_rim(const mouth *m, const object *obj, vms_vector *side, fix off)
+{
+	fix far_off = vm_vec_mag(side), room = THROAT + fixmul(MOUTH - THROAT, fixdiv(min(max(off, 0), obj->size), obj->size));
+
+	if (far_off > room)
+		vm_vec_scale(side, fixdiv(room, far_off));
+}
+
+// After a ship has moved: 1 if it's in a portal's mouth, so the wall it's in is nothing to worry about
+int portal_after_move(object *obj)
+{
+	vms_vector still = { 0, 0, 0 }, side;
+	mouth m;
+	fix out;
+
+	if (!find_mouth(obj, &still, &m) || m.off > obj->size - F1_0/20)
+		return 0;
+	side = m.side;
+	if (!m.aimed)
+		clear_rim(&m, obj, &side, m.off);
+	out = vm_vec_dot(&obj->mtype.phys_info.velocity, &m.in->orient.fvec);
+
+	// There's only room for all of a ship in front of the middle for sure. If there's a floor or something too near where
+	// it'll be when it's clear of the opening, over toward the middle meanwhile.
+	{
+		fix far_off = vm_vec_mag(&side);
+		vms_vector clear;
+		int seg;
+
+		vm_vec_scale_add(&clear, &m.in->pos, &m.in->orient.fvec, obj->size + F1_0/4);
+		vm_vec_add2(&clear, &side);
+		seg = find_point_seg(&clear, m.in->seg);
+		if (far_off > F1_0/8 && out > 0 && (seg == -1 || point_near_wall(&clear, seg, obj->size)))
+			vm_vec_scale(&side, fixdiv(max(far_off - FrameTime * 25, 0), far_off));
+	}
+	if (side.x != m.side.x || side.y != m.side.y || side.z != m.side.z)
+	{
+		vm_vec_scale_add(&obj->pos, &m.in->pos, &m.in->orient.fvec, m.off);
+		vm_vec_add2(&obj->pos, &side);
+		// Only skimming over it, and come up against the far side: back out onto the wall
+		if (!m.aimed && abs(out) < vm_vec_mag(&obj->mtype.phys_info.velocity) / 6)
+			vm_vec_scale_add2(&obj->pos, &m.in->orient.fvec, FrameTime * 15);
+		update_object_seg(obj);
+	}
+	return 1;
+}
+
+static void portal_flash(const portal *p, int sound)
 {
 	vms_vector pos;
-	object *flash;
 	int seg;
 
 	vm_vec_scale_add(&pos, &p->pos, &p->orient.fvec, F1_0*2);
 	if ((seg = find_point_seg(&pos, p->seg)) == -1)
 		return;
-	flash = object_create_explosion(seg, &pos, PORTAL_RADIUS, VCLIP_PLAYER_APPEARANCE);
-	if (flash && Vclip[VCLIP_PLAYER_APPEARANCE].sound_num > -1)
-		digi_link_sound_to_object(Vclip[VCLIP_PLAYER_APPEARANCE].sound_num, flash - Objects, 0, F1_0);
+	portal_flash_at(p);
+	if (sound)
+		digi_link_sound_to_pos(portal_sound(PORTAL_SOUND_WARP), seg, 0, &pos, 0, F1_0);
 }
 
-int portal_warp_object(object *obj, const vms_vector *wall_norm, vms_vector *start_pos)
+// The player's ship is as far into one end as it can get: on from the other, the same way. start_pos (where it was when
+// the frame began) is moved along with it, as physics works out speeds from it.
+int portal_cross(object *obj, vms_vector *start_pos)
 {
-	const portal *in = NULL, *out = NULL;
-	vms_vector off, across, pos, fvec, uvec, v, moved;
-	int p, e, owner = 0, end = 0, seg = -1, step;
+	vms_vector still = { 0, 0, 0 }, side, pos, fvec, uvec, v, along, moved;
+	mouth m;
+	fix in;
+	int seg = -1, step;
 
-	if (obj != ConsoleObject || !can_use_portals())
+	if (obj != ConsoleObject || !find_mouth(obj, &still, &m) || m.off > CROSSING + F1_0)
+		return 0;
+	v = obj->mtype.phys_info.velocity;
+	in = -vm_vec_dot(&v, &m.in->orient.fvec);
+	if (in <= 0)
 		return 0;
 
-	for (p = 0; p < MAX_PLAYERS && !in; p++)
-		for (e = 0; e < PORTAL_ENDS && !in; e++)
-			if (Portals[p][0].active && Portals[p][1].active && at_portal(obj, wall_norm, &Portals[p][e]))
-			{
-				in = &Portals[p][e];
-				out = &Portals[p][!e];
-				owner = p;
-				end = e;
-			}
-	if (!in)
-		return 0;
-
-	// Off the middle going in, as far off it coming out; nearer, if there's something in the way at that side
-	vm_vec_sub(&off, &obj->pos, &in->pos);
-	vm_vec_scale_add2(&off, &in->orient.fvec, -vm_vec_dot(&off, &in->orient.fvec));
-	map_dir(&across, &off, in, out);
-	for (step = 4; step >= 0; step--)
+	// From just short of one wall to just clear of the other, it'd have gone this much further along them
+	along = v;
+	vm_vec_scale_add2(&along, &m.in->orient.fvec, in);
+	side = m.side;
+	if (in > F1_0)
+		vm_vec_scale_add2(&side, &along, fixdiv(CROSSING*2, in));
+	clear_rim(&m, obj, &side, 0);
+	portal_map_dir(&along, &side, m.in, m.out);
+	for (step = 4; step >= 0 && seg == -1; step--)
 	{
-		vm_vec_scale_add(&pos, &out->pos, &out->orient.fvec, obj->size + F1_0/4);
-		vm_vec_scale_add2(&pos, &across, F1_0 * step / 4);
-		seg = find_point_seg(&pos, out->seg);
-		if (seg != -1 && !point_near_wall(&pos, seg, obj->size))
-			break;
+		vm_vec_scale_add(&pos, &m.out->pos, &m.out->orient.fvec, CROSSING);
+		vm_vec_scale_add2(&pos, &along, F1_0 * step / 4);
+		seg = find_point_seg(&pos, m.out->seg);
 	}
 	if (seg == -1)
 		return 0;
 
-	vm_vec_sub(&v, &obj->pos, start_pos);
-	map_dir(&moved, &v, in, out);
+	vm_vec_sub(&side, &obj->pos, start_pos);
+	portal_map_dir(&moved, &side, m.in, m.out);
 	vm_vec_sub(start_pos, &pos, &moved);
 
-	map_dir(&fvec, &obj->orient.fvec, in, out);
-	map_dir(&uvec, &obj->orient.uvec, in, out);
+	portal_map_dir(&fvec, &obj->orient.fvec, m.in, m.out);
+	portal_map_dir(&uvec, &obj->orient.uvec, m.in, m.out);
 	vm_vector_2_matrix(&obj->orient, &fvec, &uvec, NULL);
-	v = obj->mtype.phys_info.velocity;
-	map_dir(&obj->mtype.phys_info.velocity, &v, in, out);
+	portal_map_dir(&obj->mtype.phys_info.velocity, &v, m.in, m.out);
 	v = obj->mtype.phys_info.thrust;
-	map_dir(&obj->mtype.phys_info.thrust, &v, in, out);
+	portal_map_dir(&obj->mtype.phys_info.thrust, &v, m.in, m.out);
 
 	obj->pos = obj->last_pos = pos;
 	obj_relink(obj - Objects, seg);
 
+#ifdef PORTAL_TEST
+	portaltest_crossed(m.end, f2fl(m.off), f2fl(vm_vec_mag(&obj->mtype.phys_info.velocity)), f2fl(vm_vec_dot(&obj->mtype.phys_info.velocity, (vms_vector *)&m.out->orient.fvec)));
+#endif
 	Portal_warps++;
-	portal_flash(in);
-	portal_flash(out);
+	portal_flash(m.in, 0);
+	portal_flash(m.out, 0);
+	digi_play_sample(portal_sound(PORTAL_SOUND_WARP), F1_0); // all round the one going through; the others hear it from each end
+	if (m.owner == Player_num)
+		portal_surge();
 #ifdef NETWORK
 	if (Game_mode & GM_MULTI)
 	{
-		multi_send_portal_warp(owner, end);
+		multi_send_portal_warp(m.owner, m.end);
 		multi_send_position(obj - Objects);
 	}
 #endif
 	return 1;
-}
-
-// ---------------------------------------------------------------------------------------------------------------------
-// Drawing
-
-static void ring_point(g3s_point *pt, const portal *p, fix radius, int i)
-{
-	vms_vector v;
-	fix s, c;
-
-	fix_sincos((i % PORTAL_SIDES) * (F1_0 / PORTAL_SIDES), &s, &c);
-	vm_vec_scale_add(&v, &p->pos, &p->orient.fvec, F1_0/4); // just off the wall, so it isn't lost in it
-	vm_vec_scale_add2(&v, &p->orient.rvec, fixmul(c, radius));
-	vm_vec_scale_add2(&v, &p->orient.uvec, fixmul(s, radius));
-	g3_rotate_point(pt, &v);
-}
-
-static void render_portal(const portal *p, int end)
-{
-	g3s_point pts[PORTAL_SIDES], quad[4], *list[PORTAL_SIDES];
-	int i, turn = (int)((GameTime64 / (F1_0/24)) % PORTAL_SIDES);
-	int open = Portals[Player_num][!end].active;
-
-	// Inside it, a haze; brighter once it leads somewhere
-	for (i = 0; i < PORTAL_SIDES; i++)
-	{
-		ring_point(&pts[i], p, PORTAL_RADIUS*7/8, i); // up to the ring and no further: drawn in the same place, they'd flicker
-		list[i] = &pts[i];
-	}
-	gr_settransblend(open ? 20 : 27, GR_BLEND_ADDITIVE_A);
-	gr_setcolor(end == PORTAL_BLUE ? BM_XRGB(4, 12, 31) : BM_XRGB(31, 14, 2));
-	g3_draw_poly(PORTAL_SIDES, list);
-
-	// The ring, with four brighter stretches going round it
-	gr_settransblend(GR_FADE_OFF, GR_BLEND_NORMAL);
-	for (i = 0; i < 4; i++)
-		list[i] = &quad[i];
-	for (i = 0; i < PORTAL_SIDES; i++)
-	{
-		int bright = open && (i + (end == PORTAL_BLUE ? turn : PORTAL_SIDES - turn)) % 8 < 3;
-
-		if (end == PORTAL_BLUE)
-			gr_setcolor(bright ? BM_XRGB(20, 26, 31) : BM_XRGB(4, 12, 31));
-		else
-			gr_setcolor(bright ? BM_XRGB(31, 26, 14) : BM_XRGB(31, 14, 2));
-		ring_point(&quad[0], p, PORTAL_RADIUS, i);
-		ring_point(&quad[1], p, PORTAL_RADIUS, i + 1);
-		ring_point(&quad[2], p, PORTAL_RADIUS*7/8, i + 1);
-		ring_point(&quad[3], p, PORTAL_RADIUS*7/8, i);
-		g3_draw_poly(4, list);
-	}
-}
-
-void portals_render(void)
-{
-	vms_vector front;
-	fvi_info hit;
-	int e;
-
-	if (Newdemo_state == ND_STATE_PLAYBACK || is_observer() || Viewer != ConsoleObject)
-		return;
-	for (e = 0; e < PORTAL_ENDS; e++)
-	{
-		const portal *p = &Portals[Player_num][e];
-
-		if (!p->active)
-			continue;
-#ifdef OGL
-		if (GameCfg.ClassicDepth && !(Game_mode & GM_MULTI))
-#endif
-		{
-			// Nothing hides what's behind a wall in this mode, so look whether there is one
-			vm_vec_scale_add(&front, &p->pos, &p->orient.fvec, F1_0);
-			if (trace(&Viewer->pos, Viewer->segnum, &front, &hit) != HIT_NONE)
-				continue;
-		}
-		render_portal(p, e);
-	}
 }
 
 // ---------------------------------------------------------------------------------------------------------------------
@@ -557,8 +611,10 @@ void multi_do_portal_warp(const ubyte *buf)
 
 	if (owner >= MAX_PLAYERS || !Portals[owner][0].active || !Portals[owner][1].active)
 		return;
-	portal_flash(&Portals[owner][0]);
-	portal_flash(&Portals[owner][1]);
+	portal_flash(&Portals[owner][0], 1);
+	portal_flash(&Portals[owner][1], 1);
+	if (owner == Player_num)
+		portal_surge();
 }
 
 #endif

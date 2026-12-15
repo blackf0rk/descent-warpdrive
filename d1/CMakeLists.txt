@@ -90,6 +90,10 @@ if(NOT WIN32)
     add_compile_definitions(SHAREPATH="/usr/share/games/d1x-redux")
 endif()
 
+if(PORTAL_TEST)
+    add_compile_definitions(PORTAL_TEST)
+endif()
+
 add_subdirectory(2d)
 add_subdirectory(3d)
 add_subdirectory(arch/sdl)

@@ -425,6 +425,7 @@ void do_physics_sim(object *obj)
 	physics_info *pi;
 	int orig_segnum = obj->segnum;
 	int bounced=0;
+	int crossing;
 	//fix PhysTime = (FrameTime<F1_0/30?F1_0/30:FrameTime);
 
 	Assert(obj->movement_type == MT_PHYSICS);
@@ -618,6 +619,8 @@ void do_physics_sim(object *obj)
 		fq.ignore_obj_list	= ignore_obj_list;
 		fq.flags					= FQ_CHECK_OBJS;
 
+		crossing = portal_before_move(obj, &frame_vec, &new_pos, &fq.rad);
+
 		if (obj->type == OBJ_WEAPON)
 			fq.flags |= FQ_TRANSPOINT;
 
@@ -749,13 +752,18 @@ void do_physics_sim(object *obj)
 				vms_vector moved_v;
 				fix hit_speed=0,wall_part=0;
 
-				// A portal, and the ship's through it: on from there with what's left of the frame
-				if (portal_warp_object(obj, &hit_info.hit_wallnorm, &start_pos)) {
+				// The wall bulges a little into a portal: near enough
+				if (crossing && portal_cross(obj, &start_pos)) {
 					orig_segnum = obj->segnum;
 					fate = HIT_NONE;
 					try_again = 1;
 					break;
 				}
+
+#ifdef PORTAL_TEST
+				if (obj == ConsoleObject)
+					portaltest_wall(WallHitSeg, WallHitSide, &hit_info.hit_wallnorm);
+#endif
 
 				// Find hit speed	
 
@@ -859,6 +867,11 @@ void do_physics_sim(object *obj)
 				break;
 			}	
 			case HIT_NONE:		
+				// Through a portal: on from the other end with what's left of the frame
+				if (crossing && portal_cross(obj, &start_pos)) {
+					orig_segnum = obj->segnum;
+					try_again = 1;
+				}
 				break;
 
 #ifndef NDEBUG
@@ -921,7 +934,8 @@ void do_physics_sim(object *obj)
 		vm_vec_copy_scale(&obj->mtype.phys_info.velocity,&moved_vec,fixdiv(f1_0,FrameTime));
 	}
 
-	fix_illegal_wall_intersection(obj, &start_pos);
+	if (!portal_after_move(obj))
+		fix_illegal_wall_intersection(obj, &start_pos);
 
 	//Assert(check_point_in_seg(&obj->pos,obj->segnum,0).centermask==0);
 

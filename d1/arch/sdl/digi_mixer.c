@@ -131,14 +131,14 @@ void mixdigi_convert_sound(int i)
 	Uint8 *data = GameSounds[i].data;
 	Uint32 dlen = GameSounds[i].length;
 	int freq = GameSounds[i].freq;
-	//int bits = GameSounds[i].bits;
+	int hifi = GameSounds[i].bits == 16; // stereo too; only portals' are (main/portalsound.c)
 
 	if (SoundChunks[i].abuf) return; //proceed only if not converted yet
 
 	if (data)
 	{
 		if (MIX_DIGI_DEBUG) con_printf(CON_DEBUG,"converting %d (%d)\n", i, dlen);
-		SDL_BuildAudioCVT(&cvt, AUDIO_U8, 1, freq, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, digi_sample_rate);
+		SDL_BuildAudioCVT(&cvt, hifi ? AUDIO_S16LSB : AUDIO_U8, hifi ? 2 : 1, freq, MIX_OUTPUT_FORMAT, MIX_OUTPUT_CHANNELS, digi_sample_rate);
 
 		cvt.buf = malloc(dlen * cvt.len_mult);
 		cvt.len = dlen;

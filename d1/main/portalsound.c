@@ -1,0 +1,221 @@
+/*
+ * D1: Warpdrive. What portals sound like: one fired, one landing on a wall, and a ship going through.
+ *
+ * The first two are stereo and 16 bit, unlike the game's own sounds (digi_mixer.c plays those as they are), and come out
+ * of the .exe, which d1/sounds is built into. Only the player firing hears them, as only they know where it went.
+ */
+
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#define NOMINMAX
+#include <windows.h>
+#endif
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "pstypes.h"
+#include "fix.h"
+#include "vecmat.h"
+#include "gr.h"
+#include "inferno.h"
+#include "segment.h"
+#include "gameseg.h"
+#include "object.h"
+#include "vclip.h"
+#include "game.h"
+#include "digi.h"
+#include "sounds.h"
+#include "byteswap.h"
+#include "portal.h"
+#include "args.h"
+#include "bm.h"
+#include "piggy.h"
+#include "physfsx.h"
+#include "console.h"
+
+#define SHOT_SPEED   400 // units a second: how long after firing it's heard landing
+#define SHOT_LONGEST (F1_0*35/100)
+
+static int Ids[PORTAL_SOUNDS] = { -1, -1, -1 };
+static fix64 Land_time;
+static vms_vector Land_pos;
+static int Land_seg;
+
+#ifdef PORTAL_TEST
+char portal_sound_from[PATH_MAX];
+#endif
+
+// One more sound for the game, in a place of its lists that nothing else uses: its number, or -1. It keeps data.
+static int add_sound(int bits, int freq, int len, ubyte *data)
+{
+	int id, file;
+
+	for (id = MAX_SOUNDS - 1; id > 0 && Sounds[id] != 255; id--)
+		;
+	for (file = MAX_SOUND_FILES - 1; file > 0 && GameSounds[file].data; file--)
+		;
+	if (!id || !file)
+	{
+		free(data);
+		return -1;
+	}
+	GameSounds[file].bits = bits;
+	GameSounds[file].freq = freq;
+	GameSounds[file].length = len;
+	GameSounds[file].data = data;
+	Sounds[id] = AltSounds[id] = file;
+	return id;
+}
+
+// A .wav built into the .exe (arch/win32/d1x-rebirth.rc), 44100 Hz, stereo, 16 bit
+static int load_built_in(int number)
+{
+#ifdef _WIN32
+	HRSRC found = FindResourceA(NULL, MAKEINTRESOURCEA(number), (LPCSTR)RT_RCDATA);
+	HGLOBAL loaded = found ? LoadResource(NULL, found) : NULL;
+	const ubyte *wav = loaded ? LockResource(loaded) : NULL;
+	int size = found ? (int)SizeofResource(NULL, found) : 0, at = 12, len, i;
+	ubyte *data;
+
+	if (!wav || size < 44 || memcmp(wav, "RIFF", 4))
+		return -1;
+	while (at + 8 < size && memcmp(wav + at, "data", 4))
+		at += 8 + GET_INTEL_INT(wav + at + 4);
+	if (at + 8 >= size)
+		return -1;
+	len = min(GET_INTEL_INT(wav + at + 4), size - at - 8) & ~3;
+	wav += at + 8;
+	if (!GameArg.SndDisableSdlMixer)
+	{
+		if (!(data = malloc(len)))
+			return -1;
+		memcpy(data, wav, len);
+		return add_sound(16, SAMPLE_RATE_44K, len, data);
+	}
+
+	// The old mixer only knows 8 bit mono, at its own rate
+	{
+		int step = SAMPLE_RATE_44K / digi_sample_rate, n = len / 4 / step;
+
+		if (!(data = malloc(n)))
+			return -1;
+		for (i = 0; i < n; i++)
+		{
+			int k, sum = 0;
+
+			for (k = 0; k < step * 2; k++)
+				sum += (short)GET_INTEL_SHORT(wav + (i * step * 2 + k) * 2);
+			data[i] = 128 + sum / (step * 2) / 256;
+		}
+		return add_sound(8, digi_sample_rate, n, data);
+	}
+#else
+	return -1;
+#endif
+}
+
+// The sound of it is Descent 2's teleporter, on the way to its secret levels. This game has nothing like it and it isn't
+// ours to hand out, so it's read from the player's own copy of Descent 2: -d2dir, the game's folders, or the folder
+// next to Descent's where GOG puts it. Without one, it's the sound of a ship appearing.
+static int load_warp_sound_from(FILE *f)
+{
+	ubyte head[12], e[20], *data = NULL;
+	int n, i, len = 0, at = 0;
+
+	if (fread(head, 1, 12, f) != 12 || memcmp(head, "DSND", 4))
+		return 0;
+	n = GET_INTEL_INT(head + 8);
+	for (i = 0; i < n && !len; i++)
+	{
+		if (fread(e, 1, 20, f) != 20)
+			return 0;
+		if (!d_strnicmp((char *)e, "secexit", 8))
+		{
+			len = GET_INTEL_INT(e + 8);
+			at = GET_INTEL_INT(e + 16);
+		}
+	}
+	if (len <= 0 || len > 1000000)
+		return 0;
+	if (fseek(f, 12 + n * 20 + at, SEEK_SET) || !(data = malloc(len)) || fread(data, 1, len, f) != (size_t)len)
+	{
+		free(data);
+		return 0;
+	}
+	Ids[PORTAL_SOUND_WARP] = add_sound(8, SAMPLE_RATE_22K, len, data);
+	return Ids[PORTAL_SOUND_WARP] > -1;
+}
+
+static void load_warp_sound(void)
+{
+	char path[PATH_MAX];
+	int i;
+
+	for (i = 0; i < 4 && Ids[PORTAL_SOUND_WARP] == -1; i++)
+	{
+		FILE *f;
+
+		if (i == 0 && GameArg.PortalD2Dir)
+			snprintf(path, sizeof(path), "%s/descent2.s22", GameArg.PortalD2Dir);
+		else if (i == 1 && PHYSFSX_exists("descent2.s22", 1))
+			PHYSFSX_getRealPath("descent2.s22", path);
+		else if (i >= 2 && GameArg.SysHogDir)
+			snprintf(path, sizeof(path), "%s/%s/descent2.s22", GameArg.SysHogDir, i == 2 ? "../Descent 2" : "../Descent2");
+		else
+			continue;
+		if (!(f = fopen(path, "rb")))
+			continue;
+		if (load_warp_sound_from(f))
+		{
+			con_printf(CON_NORMAL, "Portal sound from %s\n", path);
+#ifdef PORTAL_TEST
+			strcpy(portal_sound_from, path);
+#endif
+		}
+		fclose(f);
+	}
+	if (Ids[PORTAL_SOUND_WARP] == -1)
+	{
+		con_printf(CON_NORMAL, "No Descent 2 found for the portal sound (-d2dir <folder>)\n");
+		Ids[PORTAL_SOUND_WARP] = Vclip[VCLIP_PLAYER_APPEARANCE].sound_num;
+	}
+}
+
+int portal_sound(int which)
+{
+	return Ids[which];
+}
+
+// At the start of each level
+void portal_sounds_load(void)
+{
+	static int loaded;
+
+	Land_time = 0;
+	if (loaded)
+		return;
+	loaded = 1;
+	load_warp_sound();
+	if ((Ids[PORTAL_SOUND_FIRE] = load_built_in(301)) == -1)
+		Ids[PORTAL_SOUND_FIRE] = SOUND_GOOD_SELECTION_SECONDARY;
+	Ids[PORTAL_SOUND_IMPACT] = load_built_in(302);
+}
+
+// The player has fired a portal and this is where it went. It's heard landing there in a moment, as the ring spins out.
+void portal_sound_fired(const portal *p)
+{
+	digi_play_sample(Ids[PORTAL_SOUND_FIRE], F1_0);
+	vm_vec_scale_add(&Land_pos, &p->pos, &p->orient.fvec, F1_0*2);
+	Land_seg = find_point_seg(&Land_pos, p->seg);
+	Land_time = GameTime64 + min(vm_vec_dist_quick(&ConsoleObject->pos, &Land_pos) / SHOT_SPEED, SHOT_LONGEST) + 1;
+}
+
+void portal_sounds_frame(void)
+{
+	if (!Land_time || GameTime64 < Land_time)
+		return;
+	Land_time = 0;
+	if (Land_seg != -1 && Ids[PORTAL_SOUND_IMPACT] != -1)
+		digi_link_sound_to_pos(Ids[PORTAL_SOUND_IMPACT], Land_seg, 0, &Land_pos, 0, F1_0);
+}

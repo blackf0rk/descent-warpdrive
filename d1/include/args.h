@@ -68,6 +68,7 @@ typedef struct Arg
 	int MplUdpHostPort;
 	int MplUdpMyPort;
 	char *MplHost; // -host <mission>: straight into a game of your own on it
+	char *PortalD2Dir; // -d2dir: where Descent 2 is, for a sound
 	char *PortalTest; // -portal_test, -portal_mission: portaltest.c
 	char *PortalMission;
 #ifdef USE_TRACKER

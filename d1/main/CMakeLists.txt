@@ -21,6 +21,8 @@ add_executable (d1x-redux
     game.c
     gamecntl.c
     portal.c
+    portaldraw.c
+    portalsound.c
     portaltest.c
     gamefont.c
     gamemine.c
@@ -76,10 +78,6 @@ target_compile_definitions(d1x-redux PUBLIC
     DXX_VERSION_MINORi=${PROJECT_VERSION_MINOR}
     DXX_VERSION_MICROi=$<IF:$<BOOL:${PROJECT_VERSION_MICRO}>,${PROJECT_VERSION_MICRO},0>
     )
-
-if(PORTAL_TEST)
-    target_compile_definitions(d1x-redux PUBLIC PORTAL_TEST)
-endif()
 
 include(CheckTypeSize)
 check_type_size("ssize_t" SIZEOF_SSIZE_T LANGUAGE C)
