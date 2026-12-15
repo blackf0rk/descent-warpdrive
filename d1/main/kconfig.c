@@ -52,6 +52,7 @@ COPYRIGHT 1993-1998 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "cntrlcen.h"
 #include "collide.h"
 #include "playsave.h"
+#include "portal.h"
 
 #ifdef OGL
 #include "ogl_init.h"
@@ -125,7 +126,23 @@ const ubyte DefaultKeySettings[3][MAX_CONTROLS] = {
 {0x0,0x1,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x1,0x0,0x0,0x0,0xff,0x0,0xff,0x0,0xff,0x0,0xff,0x0,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x0,0x0},
 {0x0,0x1,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0xff,0x1,0x0,0x0,0x0,0xff,0x0,0xff,0x0,0xff,0x0,0xff,0x0,0xff,0xff,0xff,0xff,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0,0x0},
 };
-const ubyte DefaultKeySettingsD1X[MAX_D1X_CONTROLS] = { 0x2,0xff,0xff,0x3,0xff,0xff,0x4,0xff,0xff,0x5,0xff,0xff,0x6,0xff,0xff,0x7,0xff,0xff,0x8,0xff,0xff,0x9,0xff,0xff,0xa,0xff,0xff,0xb,0xff,0xff, 0x2e,0xff,0xff,0x2f,0xff,0xff /* C and V: portals */ };
+const ubyte DefaultKeySettingsD1X[MAX_D1X_CONTROLS] = { 0x2,0xff,0xff,0x3,0xff,0xff,0x4,0xff,0xff,0x5,0xff,0xff,0x6,0xff,0xff,0x7,0xff,0xff,0x8,0xff,0xff,0x9,0xff,0xff,0xa,0xff,0xff,0xb,0xff,0xff, 0x2e,0xff,0xff,0x2f,0xff,0xff, 0xff,0xff,0xff,0xff,0xff,0xff /* portals: C and V */ };
+
+// The portals are the last rows of kc_keyboard, kc_joystick and kc_mouse. There's no room for them where those are saved
+// (the pilot's file, that other versions of the game read too), so they're with the weapon keys: portal 1's key, joystick
+// and mouse button, portal 2's, then each one's second key and joystick button.
+static const ubyte Portal_slots[3][4] = { { 30, 36, 33, 39 }, { 31, 37, 34, 40 }, { 32, 35 } };
+static const int First_portal[3] = { NUM_KEY_CONTROLS - 4, NUM_JOYSTICK_CONTROLS - 4, NUM_MOUSE_CONTROLS - 2 };
+
+static ubyte *kc_saved(int table, int i)
+{
+	return i < First_portal[table] ? &PlayerCfg.KeySettings[table][i] : &PlayerCfg.KeySettingsD1X[Portal_slots[table][i - First_portal[table]]];
+}
+
+static ubyte kc_default(int table, int i)
+{
+	return i < First_portal[table] ? DefaultKeySettings[table][i] : DefaultKeySettingsD1X[Portal_slots[table][i - First_portal[table]]];
+}
 
 //	  id,  x,  y, w1, w2,  u,  d,   l, r,     text,   type, value
 kc_item kc_keyboard[NUM_KEY_CONTROLS] = {
@@ -137,63 +154,67 @@ kc_item kc_keyboard[NUM_KEY_CONTROLS] = {
 	{  5, 15, 65,100, 26,  3,  7,  4, 28,"Turn left", BT_KEY, 255, &Controls.key_heading_left_state, STATE_BIT2, NULL },
 	{  6, 15, 73, 71, 26,  4,  8, 29,  7,"Turn right", BT_KEY, 255, &Controls.key_heading_right_state, STATE_BIT1, NULL },
 	{  7, 15, 73,100, 26,  5,  9,  6, 34,"Turn right", BT_KEY, 255, &Controls.key_heading_right_state, STATE_BIT2, NULL },
-	{  8, 15, 85, 71, 26,  6, 10, 35,  9,"Slide on", BT_KEY, 255, &Controls.slide_on_state, STATE_BIT1, NULL },
-	{  9, 15, 85,100, 26,  7, 11,  8, 36,"Slide on", BT_KEY, 255, &Controls.slide_on_state, STATE_BIT2, NULL },
-	{ 10, 15, 93, 71, 26,  8, 12, 37, 11,"Slide left", BT_KEY, 255, &Controls.key_slide_left_state, STATE_BIT1, NULL },
-	{ 11, 15, 93,100, 26,  9, 13, 10, 44,"Slide left", BT_KEY, 255, &Controls.key_slide_left_state, STATE_BIT2, NULL },
-	{ 12, 15,101, 71, 26, 10, 14, 45, 13,"Slide right", BT_KEY, 255, &Controls.key_slide_right_state, STATE_BIT1, NULL },
-	{ 13, 15,101,100, 26, 11, 15, 12, 30,"Slide right", BT_KEY, 255, &Controls.key_slide_right_state, STATE_BIT2, NULL },
-	{ 14, 15,109, 71, 26, 12, 16, 31, 15,"Slide up", BT_KEY, 255, &Controls.key_slide_up_state, STATE_BIT1, NULL },
-	{ 15, 15,109,100, 26, 13, 17, 14, 32,"Slide up", BT_KEY, 255, &Controls.key_slide_up_state, STATE_BIT2, NULL },
-	{ 16, 15,117, 71, 26, 14, 18, 33, 17,"Slide down", BT_KEY, 255, &Controls.key_slide_down_state, STATE_BIT1, NULL },
-	{ 17, 15,117,100, 26, 15, 19, 16, 38,"Slide down", BT_KEY, 255, &Controls.key_slide_down_state, STATE_BIT2, NULL },
-	{ 18, 15,129, 71, 26, 16, 20, 39, 19,"Bank on", BT_KEY, 255, &Controls.bank_on_state, STATE_BIT1, NULL },
-	{ 19, 15,129,100, 26, 17, 21, 18, 40,"Bank on", BT_KEY, 255, &Controls.bank_on_state, STATE_BIT2, NULL },
-	{ 20, 15,137, 71, 26, 18, 22, 41, 21,"Bank left", BT_KEY, 255, &Controls.key_bank_left_state, STATE_BIT1, NULL },
-	{ 21, 15,137,100, 26, 19, 23, 20, 42,"Bank left", BT_KEY, 255, &Controls.key_bank_left_state, STATE_BIT2, NULL },
-	{ 22, 15,145, 71, 26, 20, 46, 43, 23,"Bank right", BT_KEY, 255, &Controls.key_bank_right_state, STATE_BIT1, NULL },
-	{ 23, 15,145,100, 26, 21, 47, 22, 46,"Bank right", BT_KEY, 255, &Controls.key_bank_right_state, STATE_BIT2, NULL },
+	{  8, 15, 85, 71, 26,  6, 10, 51,  9,"Slide on", BT_KEY, 255, &Controls.slide_on_state, STATE_BIT1, NULL },
+	{  9, 15, 85,100, 26,  7, 11,  8, 52,"Slide on", BT_KEY, 255, &Controls.slide_on_state, STATE_BIT2, NULL },
+	{ 10, 15, 93, 71, 26,  8, 12, 53, 11,"Slide left", BT_KEY, 255, &Controls.key_slide_left_state, STATE_BIT1, NULL },
+	{ 11, 15, 93,100, 26,  9, 13, 10, 12,"Slide left", BT_KEY, 255, &Controls.key_slide_left_state, STATE_BIT2, NULL },
+	{ 12, 15,101, 71, 26, 10, 14, 11, 13,"Slide right", BT_KEY, 255, &Controls.key_slide_right_state, STATE_BIT1, NULL },
+	{ 13, 15,101,100, 26, 11, 15, 12, 36,"Slide right", BT_KEY, 255, &Controls.key_slide_right_state, STATE_BIT2, NULL },
+	{ 14, 15,109, 71, 26, 12, 16, 37, 15,"Slide up", BT_KEY, 255, &Controls.key_slide_up_state, STATE_BIT1, NULL },
+	{ 15, 15,109,100, 26, 13, 17, 14, 44,"Slide up", BT_KEY, 255, &Controls.key_slide_up_state, STATE_BIT2, NULL },
+	{ 16, 15,117, 71, 26, 14, 18, 45, 17,"Slide down", BT_KEY, 255, &Controls.key_slide_down_state, STATE_BIT1, NULL },
+	{ 17, 15,117,100, 26, 15, 19, 16, 30,"Slide down", BT_KEY, 255, &Controls.key_slide_down_state, STATE_BIT2, NULL },
+	{ 18, 15,129, 71, 26, 16, 20, 31, 19,"Bank on", BT_KEY, 255, &Controls.bank_on_state, STATE_BIT1, NULL },
+	{ 19, 15,129,100, 26, 17, 21, 18, 32,"Bank on", BT_KEY, 255, &Controls.bank_on_state, STATE_BIT2, NULL },
+	{ 20, 15,137, 71, 26, 18, 22, 33, 21,"Bank left", BT_KEY, 255, &Controls.key_bank_left_state, STATE_BIT1, NULL },
+	{ 21, 15,137,100, 26, 19, 23, 20, 38,"Bank left", BT_KEY, 255, &Controls.key_bank_left_state, STATE_BIT2, NULL },
+	{ 22, 15,145, 71, 26, 20, 46, 39, 23,"Bank right", BT_KEY, 255, &Controls.key_bank_right_state, STATE_BIT1, NULL },
+	{ 23, 15,145,100, 26, 21, 47, 22, 40,"Bank right", BT_KEY, 255, &Controls.key_bank_right_state, STATE_BIT2, NULL },
 	{ 24,158, 49, 83, 26, 49, 26,  1, 25,"Fire primary", BT_KEY, 255, &Controls.fire_primary_state, STATE_BIT1, &Controls.fire_primary_count },
 	{ 25,158, 49,112, 26, 42, 27, 24,  2,"Fire primary", BT_KEY, 255, &Controls.fire_primary_state, STATE_BIT2, &Controls.fire_primary_count },
 	{ 26,158, 57, 83, 26, 24, 28,  3, 27,"Fire secondary", BT_KEY, 255, &Controls.fire_secondary_state, STATE_BIT1, &Controls.fire_secondary_count },
 	{ 27,158, 57,112, 26, 25, 29, 26,  4,"Fire secondary", BT_KEY, 255, &Controls.fire_secondary_state, STATE_BIT2, &Controls.fire_secondary_count },
 	{ 28,158, 65, 83, 26, 26, 34,  5, 29,"Fire flare", BT_KEY, 255, NULL, 0, &Controls.fire_flare_count },
 	{ 29,158, 65,112, 26, 27, 35, 28,  6,"Fire flare", BT_KEY, 255, NULL, 0, &Controls.fire_flare_count },
-	{ 30,158,105, 83, 26, 44, 32, 13, 31,"Accelerate", BT_KEY, 255, &Controls.accelerate_state, STATE_BIT1, NULL },
-	{ 31,158,105,112, 26, 45, 33, 30, 14,"Accelerate", BT_KEY, 255, &Controls.accelerate_state, STATE_BIT2, NULL },
-	{ 32,158,113, 83, 26, 30, 38, 15, 33,"Reverse", BT_KEY, 255, &Controls.reverse_state, STATE_BIT1, NULL },
-	{ 33,158,113,112, 26, 31, 39, 32, 16,"Reverse", BT_KEY, 255, &Controls.reverse_state, STATE_BIT2, NULL },
-	{ 34,158, 73, 83, 26, 28, 36,  7, 35,"Drop bomb", BT_KEY, 255, NULL, 0, &Controls.drop_bomb_count },
-	{ 35,158, 73,112, 26, 29, 37, 34,  8,"Drop bomb", BT_KEY, 255, NULL, 0, &Controls.drop_bomb_count },
-	{ 36,158, 85, 83, 26, 34, 44,  9, 37,"Rear view", BT_KEY, 255, &Controls.rear_view_state, STATE_BIT1, &Controls.rear_view_count },
-	{ 37,158, 85,112, 26, 35, 45, 36, 10,"Rear view", BT_KEY, 255, &Controls.rear_view_state, STATE_BIT2, &Controls.rear_view_count },
-	{ 38,158,125, 83, 26, 32, 40, 17, 39,"Cruise faster", BT_KEY, 255, &Controls.cruise_plus_state, STATE_BIT1, NULL },
-	{ 39,158,125,112, 26, 33, 41, 38, 18,"Cruise faster", BT_KEY, 255, &Controls.cruise_plus_state, STATE_BIT2, NULL },
-	{ 40,158,133, 83, 26, 38, 42, 19, 41,"Cruise slower", BT_KEY, 255, &Controls.cruise_minus_state, STATE_BIT1, NULL },
-	{ 41,158,133,112, 26, 39, 43, 40, 20,"Cruise slower", BT_KEY, 255, &Controls.cruise_minus_state, STATE_BIT2, NULL },
-	{ 42,158,141, 83, 26, 40, 25, 21, 43,"Cruise off", BT_KEY, 255, NULL, 0, &Controls.cruise_off_count },
-	{ 43,158,141,112, 26, 41,  0, 42, 22,"Cruise off", BT_KEY, 255, NULL, 0, &Controls.cruise_off_count },
-	{ 44,158, 93, 83, 26, 36, 30, 11, 45,"Automap", BT_KEY, 255, &Controls.automap_state, STATE_BIT1, &Controls.automap_count },
-	{ 45,158, 93,112, 26, 37, 31, 44, 12,"Automap", BT_KEY, 255, &Controls.automap_state, STATE_BIT2, &Controls.automap_count },
-	{ 46, 15,157, 71, 26, 22, 48, 23, 47,"Cycle Primary", BT_KEY, 255, NULL, 0, &Controls.cycle_primary_count },
-	{ 47, 15,157,100, 26, 23, 49, 46, 48,"Cycle Primary", BT_KEY, 255, NULL, 0, &Controls.cycle_primary_count },
-	{ 48, 15,165, 71, 26, 46,  1, 47, 49,"Cycle Second.", BT_KEY, 255, NULL, 0, &Controls.cycle_secondary_count },
+	{ 30,158,121, 83, 26, 44, 32, 17, 31,"Accelerate", BT_KEY, 255, &Controls.accelerate_state, STATE_BIT1, NULL },
+	{ 31,158,121,112, 26, 45, 33, 30, 18,"Accelerate", BT_KEY, 255, &Controls.accelerate_state, STATE_BIT2, NULL },
+	{ 32,158,129, 83, 26, 30, 38, 19, 33,"Reverse", BT_KEY, 255, &Controls.reverse_state, STATE_BIT1, NULL },
+	{ 33,158,129,112, 26, 31, 39, 32, 20,"Reverse", BT_KEY, 255, &Controls.reverse_state, STATE_BIT2, NULL },
+	{ 34,158, 73, 83, 26, 28, 50,  7, 35,"Drop bomb", BT_KEY, 255, NULL, 0, &Controls.drop_bomb_count },
+	{ 35,158, 73,112, 26, 29, 51, 34, 50,"Drop bomb", BT_KEY, 255, NULL, 0, &Controls.drop_bomb_count },
+	{ 36,158,101, 83, 26, 52, 44, 13, 37,"Rear view", BT_KEY, 255, &Controls.rear_view_state, STATE_BIT1, &Controls.rear_view_count },
+	{ 37,158,101,112, 26, 53, 45, 36, 14,"Rear view", BT_KEY, 255, &Controls.rear_view_state, STATE_BIT2, &Controls.rear_view_count },
+	{ 38,158,141, 83, 26, 32, 40, 21, 39,"Cruise faster", BT_KEY, 255, &Controls.cruise_plus_state, STATE_BIT1, NULL },
+	{ 39,158,141,112, 26, 33, 41, 38, 22,"Cruise faster", BT_KEY, 255, &Controls.cruise_plus_state, STATE_BIT2, NULL },
+	{ 40,158,149, 83, 26, 38, 42, 23, 41,"Cruise slower", BT_KEY, 255, &Controls.cruise_minus_state, STATE_BIT1, NULL },
+	{ 41,158,149,112, 26, 39, 43, 40, 46,"Cruise slower", BT_KEY, 255, &Controls.cruise_minus_state, STATE_BIT2, NULL },
+	{ 42,158,157, 83, 26, 40, 25, 47, 43,"Cruise off", BT_KEY, 255, NULL, 0, &Controls.cruise_off_count },
+	{ 43,158,157,112, 26, 41,  0, 42, 48,"Cruise off", BT_KEY, 255, NULL, 0, &Controls.cruise_off_count },
+	{ 44,158,109, 83, 26, 36, 30, 15, 45,"Automap", BT_KEY, 255, &Controls.automap_state, STATE_BIT1, &Controls.automap_count },
+	{ 45,158,109,112, 26, 37, 31, 44, 16,"Automap", BT_KEY, 255, &Controls.automap_state, STATE_BIT2, &Controls.automap_count },
+	{ 46, 15,157, 71, 26, 22, 48, 41, 47,"Cycle Primary", BT_KEY, 255, NULL, 0, &Controls.cycle_primary_count },
+	{ 47, 15,157,100, 26, 23, 49, 46, 42,"Cycle Primary", BT_KEY, 255, NULL, 0, &Controls.cycle_primary_count },
+	{ 48, 15,165, 71, 26, 46,  1, 43, 49,"Cycle Second.", BT_KEY, 255, NULL, 0, &Controls.cycle_secondary_count },
 	{ 49, 15,165,100, 26, 47, 24, 48,  0,"Cycle Second.", BT_KEY, 255, NULL, 0, &Controls.cycle_secondary_count },
+	{ 50,158, 81, 83, 26, 34, 52, 35, 51,"Fire portal 1", BT_KEY, 255, NULL, 0, &Controls.portal_blue_count },
+	{ 51,158, 81,112, 26, 35, 53, 50,  8,"Fire portal 1", BT_KEY, 255, NULL, 0, &Controls.portal_blue_count },
+	{ 52,158, 89, 83, 26, 50, 36,  9, 53,"Fire portal 2", BT_KEY, 255, NULL, 0, &Controls.portal_orange_count },
+	{ 53,158, 89,112, 26, 51, 37, 52, 10,"Fire portal 2", BT_KEY, 255, NULL, 0, &Controls.portal_orange_count },
 };
 kc_item kc_joystick[NUM_JOYSTICK_CONTROLS] = {
 	{  0, 22, 46, 82, 26, 15,  1, 24, 29,"Fire primary", BT_JOY_BUTTON, 255, &Controls.fire_primary_state, STATE_BIT3, &Controls.fire_primary_count },
 	{  1, 22, 54, 82, 26,  0,  4, 34, 30,"Fire secondary", BT_JOY_BUTTON, 255, &Controls.fire_secondary_state, STATE_BIT3, &Controls.fire_secondary_count },
-	{  2, 22, 78, 82, 26, 26,  3, 37, 31,"Accelerate", BT_JOY_BUTTON, 255, &Controls.accelerate_state, STATE_BIT3, NULL },
-	{  3, 22, 86, 82, 26,  2, 25, 38, 32,"Reverse", BT_JOY_BUTTON, 255, &Controls.reverse_state, STATE_BIT3, NULL },
+	{  2, 22, 94, 82, 26, 50,  3, 39, 31,"Accelerate", BT_JOY_BUTTON, 255, &Controls.accelerate_state, STATE_BIT3, NULL },
+	{  3, 22,102, 82, 26,  2, 25, 40, 32,"Reverse", BT_JOY_BUTTON, 255, &Controls.reverse_state, STATE_BIT3, NULL },
 	{  4, 22, 62, 82, 26,  1, 26, 35, 33,"Fire flare", BT_JOY_BUTTON, 255, NULL, 0, &Controls.fire_flare_count },
 	{  5,174, 46, 74, 26, 23,  6, 29, 34,"Slide on", BT_JOY_BUTTON, 255, &Controls.slide_on_state, STATE_BIT3, NULL },
 	{  6,174, 54, 74, 26,  5,  7, 30, 35,"Slide left", BT_JOY_BUTTON, 255, &Controls.btn_slide_left_state, STATE_BIT3, NULL },
 	{  7,174, 62, 74, 26,  6,  8, 33, 36,"Slide right", BT_JOY_BUTTON, 255, &Controls.btn_slide_right_state, STATE_BIT3, NULL },
 	{  8,174, 70, 74, 26,  7,  9, 43, 37,"Slide up", BT_JOY_BUTTON, 255, &Controls.btn_slide_up_state, STATE_BIT3, NULL },
-	{  9,174, 78, 74, 26,  8, 10, 31, 38,"Slide down", BT_JOY_BUTTON, 255, &Controls.btn_slide_down_state, STATE_BIT3, NULL },
-	{ 10,174, 86, 74, 26,  9, 11, 32, 39,"Bank on", BT_JOY_BUTTON, 255, &Controls.bank_on_state, STATE_BIT3, NULL },
-	{ 11,174, 94, 74, 26, 10, 12, 42, 40,"Bank left", BT_JOY_BUTTON, 255, &Controls.btn_bank_left_state, STATE_BIT3, NULL },
-	{ 12,174,102, 74, 26, 11, 44, 28, 41,"Bank right", BT_JOY_BUTTON, 255, &Controls.btn_bank_right_state, STATE_BIT3, NULL },
+	{  9,174, 78, 74, 26,  8, 10, 49, 38,"Slide down", BT_JOY_BUTTON, 255, &Controls.btn_slide_down_state, STATE_BIT3, NULL },
+	{ 10,174, 86, 74, 26,  9, 11, 51, 39,"Bank on", BT_JOY_BUTTON, 255, &Controls.bank_on_state, STATE_BIT3, NULL },
+	{ 11,174, 94, 74, 26, 10, 12, 31, 40,"Bank left", BT_JOY_BUTTON, 255, &Controls.btn_bank_left_state, STATE_BIT3, NULL },
+	{ 12,174,102, 74, 26, 11, 44, 32, 41,"Bank right", BT_JOY_BUTTON, 255, &Controls.btn_bank_right_state, STATE_BIT3, NULL },
 	{ 13, 22,154, 51, 26, 47, 15, 47, 14,"Pitch U/D", BT_JOY_AXIS, 255, NULL, 0, NULL },
 	{ 14, 22,154, 99,  8, 27, 16, 13, 17,"Pitch U/D", BT_INVERT, 255, NULL, 0, NULL },
 	{ 15, 22,162, 51, 26, 13,  0, 18, 16,"Turn L/R", BT_JOY_AXIS, 255, NULL, 0, NULL },
@@ -206,44 +227,48 @@ kc_item kc_joystick[NUM_JOYSTICK_CONTROLS] = {
 	{ 22,164,170,106,  8, 20, 24, 21, 23,"Bank L/R", BT_INVERT, 255, NULL, 0, NULL },
 	{ 23,164,178, 58, 26, 21,  5, 22, 24,"Throttle", BT_JOY_AXIS, 255, NULL, 0, NULL },
 	{ 24,164,178,106,  8, 22, 34, 23,  0,"Throttle", BT_INVERT, 255, NULL, 0, NULL },
-	{ 25, 22, 94, 82, 26,  3, 27, 39, 42,"Rear view", BT_JOY_BUTTON, 255, &Controls.rear_view_state, STATE_BIT3, &Controls.rear_view_count },
-	{ 26, 22, 70, 82, 26,  4,  2, 36, 43,"Drop bomb", BT_JOY_BUTTON, 255, NULL, 0, &Controls.drop_bomb_count },
-	{ 27, 22,102, 82, 26, 25, 14, 40, 28,"Automap", BT_JOY_BUTTON, 255, &Controls.automap_state, STATE_BIT3, &Controls.automap_count },
-	{ 28, 22,102,111, 26, 42, 17, 27, 12,"Automap", BT_JOY_BUTTON, 255, &Controls.automap_state, STATE_BIT4, &Controls.automap_count },
+	{ 25, 22,110, 82, 26,  3, 27, 41, 42,"Rear view", BT_JOY_BUTTON, 255, &Controls.rear_view_state, STATE_BIT3, &Controls.rear_view_count },
+	{ 26, 22, 70, 82, 26,  4, 48, 36, 43,"Drop bomb", BT_JOY_BUTTON, 255, NULL, 0, &Controls.drop_bomb_count },
+	{ 27, 22,118, 82, 26, 25, 14, 46, 28,"Automap", BT_JOY_BUTTON, 255, &Controls.automap_state, STATE_BIT3, &Controls.automap_count },
+	{ 28, 22,118,111, 26, 42, 17, 27, 45,"Automap", BT_JOY_BUTTON, 255, &Controls.automap_state, STATE_BIT4, &Controls.automap_count },
 	{ 29, 22, 46,111, 26, 16, 30,  0,  5,"Fire primary", BT_JOY_BUTTON, 255, &Controls.fire_primary_state, STATE_BIT4, &Controls.fire_primary_count },
 	{ 30, 22, 54,111, 26, 29, 33,  1,  6,"Fire secondary", BT_JOY_BUTTON, 255, &Controls.fire_secondary_state, STATE_BIT4, &Controls.fire_secondary_count },
-	{ 31, 22, 78,111, 26, 43, 32,  2,  9,"Accelerate", BT_JOY_BUTTON, 255, &Controls.accelerate_state, STATE_BIT4, NULL },
-	{ 32, 22, 86,111, 26, 31, 42,  3, 10,"Reverse", BT_JOY_BUTTON, 255, &Controls.reverse_state, STATE_BIT4, NULL },
+	{ 31, 22, 94,111, 26, 51, 32,  2, 11,"Accelerate", BT_JOY_BUTTON, 255, &Controls.accelerate_state, STATE_BIT4, NULL },
+	{ 32, 22,102,111, 26, 31, 42,  3, 12,"Reverse", BT_JOY_BUTTON, 255, &Controls.reverse_state, STATE_BIT4, NULL },
 	{ 33, 22, 62,111, 26, 30, 43,  4,  7,"Fire flare", BT_JOY_BUTTON, 255, NULL, 0, &Controls.fire_flare_count },
 	{ 34,174, 46,104, 26, 24, 35,  5,  1,"Slide on", BT_JOY_BUTTON, 255, &Controls.slide_on_state, STATE_BIT4, NULL },
 	{ 35,174, 54,104, 26, 34, 36,  6,  4,"Slide left", BT_JOY_BUTTON, 255, &Controls.btn_slide_left_state, STATE_BIT4, NULL },
 	{ 36,174, 62,104, 26, 35, 37,  7, 26,"Slide right", BT_JOY_BUTTON, 255, &Controls.btn_slide_right_state, STATE_BIT4, NULL },
-	{ 37,174, 70,104, 26, 36, 38,  8,  2,"Slide up", BT_JOY_BUTTON, 255, &Controls.btn_slide_up_state, STATE_BIT4, NULL },
-	{ 38,174, 78,104, 26, 37, 39,  9,  3,"Slide down", BT_JOY_BUTTON, 255, &Controls.btn_slide_down_state, STATE_BIT4, NULL },
-	{ 39,174, 86,104, 26, 38, 40, 10, 25,"Bank on", BT_JOY_BUTTON, 255, &Controls.bank_on_state, STATE_BIT4, NULL },
-	{ 40,174, 94,104, 26, 39, 41, 11, 27,"Bank left", BT_JOY_BUTTON, 255, &Controls.btn_bank_left_state, STATE_BIT4, NULL },
-	{ 41,174,102,104, 26, 40, 46, 12, 44,"Bank right", BT_JOY_BUTTON, 255, &Controls.btn_bank_right_state, STATE_BIT4, NULL },
-	{ 42, 22, 94,111, 26, 32, 28, 25, 11,"Rear view", BT_JOY_BUTTON, 255, &Controls.rear_view_state, STATE_BIT4, &Controls.rear_view_count },
-	{ 43, 22, 70,111, 26, 33, 31, 26,  8,"Drop bomb", BT_JOY_BUTTON, 255, NULL, 0, &Controls.drop_bomb_count },
-	{ 44,174,110, 74, 26, 12, 45, 41, 46,"Cycle Primary", BT_JOY_BUTTON, 255, NULL, 0, &Controls.cycle_primary_count },
-	{ 45,174,118, 74, 26, 44, 18, 46, 47,"Cycle Secondary", BT_JOY_BUTTON, 255, NULL, 0, &Controls.cycle_secondary_count },
-	{ 46,174,110,104, 26, 41, 47, 44, 45,"Cycle Primary", BT_JOY_BUTTON, 255, NULL, 0, &Controls.cycle_primary_count },
+	{ 37,174, 70,104, 26, 36, 38,  8, 48,"Slide up", BT_JOY_BUTTON, 255, &Controls.btn_slide_up_state, STATE_BIT4, NULL },
+	{ 38,174, 78,104, 26, 37, 39,  9, 50,"Slide down", BT_JOY_BUTTON, 255, &Controls.btn_slide_down_state, STATE_BIT4, NULL },
+	{ 39,174, 86,104, 26, 38, 40, 10,  2,"Bank on", BT_JOY_BUTTON, 255, &Controls.bank_on_state, STATE_BIT4, NULL },
+	{ 40,174, 94,104, 26, 39, 41, 11,  3,"Bank left", BT_JOY_BUTTON, 255, &Controls.btn_bank_left_state, STATE_BIT4, NULL },
+	{ 41,174,102,104, 26, 40, 46, 12, 25,"Bank right", BT_JOY_BUTTON, 255, &Controls.btn_bank_right_state, STATE_BIT4, NULL },
+	{ 42, 22,110,111, 26, 32, 28, 25, 44,"Rear view", BT_JOY_BUTTON, 255, &Controls.rear_view_state, STATE_BIT4, &Controls.rear_view_count },
+	{ 43, 22, 70,111, 26, 33, 49, 26,  8,"Drop bomb", BT_JOY_BUTTON, 255, NULL, 0, &Controls.drop_bomb_count },
+	{ 44,174,110, 74, 26, 12, 45, 42, 46,"Cycle Primary", BT_JOY_BUTTON, 255, NULL, 0, &Controls.cycle_primary_count },
+	{ 45,174,118, 74, 26, 44, 18, 28, 47,"Cycle Secondary", BT_JOY_BUTTON, 255, NULL, 0, &Controls.cycle_secondary_count },
+	{ 46,174,110,104, 26, 41, 47, 44, 27,"Cycle Primary", BT_JOY_BUTTON, 255, NULL, 0, &Controls.cycle_primary_count },
 	{ 47,174,118,104, 26, 46, 13, 45, 13,"Cycle Secondary", BT_JOY_BUTTON, 255, NULL, 0, &Controls.cycle_secondary_count },
+	{ 48, 22, 78, 82, 26, 26, 50, 37, 49,"Fire portal 1", BT_JOY_BUTTON, 255, NULL, 0, &Controls.portal_blue_count },
+	{ 49, 22, 78,111, 26, 43, 51, 48,  9,"Fire portal 1", BT_JOY_BUTTON, 255, NULL, 0, &Controls.portal_blue_count },
+	{ 50, 22, 86, 82, 26, 48,  2, 38, 51,"Fire portal 2", BT_JOY_BUTTON, 255, NULL, 0, &Controls.portal_orange_count },
+	{ 51, 22, 86,111, 26, 49, 31, 50, 10,"Fire portal 2", BT_JOY_BUTTON, 255, NULL, 0, &Controls.portal_orange_count },
 };
 kc_item kc_mouse[NUM_MOUSE_CONTROLS] = {
 	{  0, 25, 46, 85, 26, 19,  1, 20,  5,"Fire primary", BT_MOUSE_BUTTON, 255, &Controls.fire_primary_state, STATE_BIT5, &Controls.fire_primary_count },
 	{  1, 25, 54, 85, 26,  0,  4,  5,  6,"Fire secondary", BT_MOUSE_BUTTON, 255, &Controls.fire_secondary_state, STATE_BIT5, &Controls.fire_secondary_count },
-	{  2, 25, 78, 85, 26, 26,  3,  8,  9,"Accelerate", BT_MOUSE_BUTTON, 255, &Controls.accelerate_state, STATE_BIT5, NULL },
-	{  3, 25, 86, 85, 26,  2, 25,  9, 10,"Reverse", BT_MOUSE_BUTTON, 255, &Controls.reverse_state, STATE_BIT5, NULL },
+	{  2, 25, 94, 85, 26, 30,  3, 10, 11,"Accelerate", BT_MOUSE_BUTTON, 255, &Controls.accelerate_state, STATE_BIT5, NULL },
+	{  3, 25,102, 85, 26,  2, 25, 11, 12,"Reverse", BT_MOUSE_BUTTON, 255, &Controls.reverse_state, STATE_BIT5, NULL },
 	{  4, 25, 62, 85, 26,  1, 26,  6,  7,"Fire flare", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.fire_flare_count },
 	{  5,180, 46, 59, 26, 23,  6,  0,  1,"Slide on", BT_MOUSE_BUTTON, 255, &Controls.slide_on_state, STATE_BIT5, NULL },
 	{  6,180, 54, 59, 26,  5,  7,  1,  4,"Slide left", BT_MOUSE_BUTTON, 255, &Controls.btn_slide_left_state, STATE_BIT5, NULL },
 	{  7,180, 62, 59, 26,  6,  8,  4, 26,"Slide right", BT_MOUSE_BUTTON, 255, &Controls.btn_slide_right_state, STATE_BIT5, NULL },
-	{  8,180, 70, 59, 26,  7,  9, 26,  2,"Slide up", BT_MOUSE_BUTTON, 255, &Controls.btn_slide_up_state, STATE_BIT5, NULL },
-	{  9,180, 78, 59, 26,  8, 10,  2,  3,"Slide down", BT_MOUSE_BUTTON, 255, &Controls.btn_slide_down_state, STATE_BIT5, NULL },
-	{ 10,180, 86, 59, 26,  9, 11,  3, 25,"Bank on", BT_MOUSE_BUTTON, 255, &Controls.bank_on_state, STATE_BIT5, NULL },
-	{ 11,180, 94, 59, 26, 10, 12, 25, 27,"Bank left", BT_MOUSE_BUTTON, 255, &Controls.btn_bank_left_state, STATE_BIT5, NULL },
-	{ 12,180,102, 59, 26, 11, 22, 27, 28,"Bank right", BT_MOUSE_BUTTON, 255, &Controls.btn_bank_right_state, STATE_BIT5, NULL },
+	{  8,180, 70, 59, 26,  7,  9, 26, 29,"Slide up", BT_MOUSE_BUTTON, 255, &Controls.btn_slide_up_state, STATE_BIT5, NULL },
+	{  9,180, 78, 59, 26,  8, 10, 29, 30,"Slide down", BT_MOUSE_BUTTON, 255, &Controls.btn_slide_down_state, STATE_BIT5, NULL },
+	{ 10,180, 86, 59, 26,  9, 11, 30,  2,"Bank on", BT_MOUSE_BUTTON, 255, &Controls.bank_on_state, STATE_BIT5, NULL },
+	{ 11,180, 94, 59, 26, 10, 12,  2,  3,"Bank left", BT_MOUSE_BUTTON, 255, &Controls.btn_bank_left_state, STATE_BIT5, NULL },
+	{ 12,180,102, 59, 26, 11, 22,  3, 25,"Bank right", BT_MOUSE_BUTTON, 255, &Controls.btn_bank_right_state, STATE_BIT5, NULL },
 	{ 13, 25,154, 58, 26, 24, 15, 28, 14,"Pitch U/D", BT_MOUSE_AXIS, 255, NULL, 0, NULL },
 	{ 14, 25,154,106,  8, 28, 16, 13, 21,"Pitch U/D", BT_INVERT, 255, NULL, 0, NULL },
 	{ 15, 25,162, 58, 26, 13, 17, 22, 16,"Turn L/R", BT_MOUSE_AXIS, 255, NULL, 0, NULL },
@@ -256,15 +281,17 @@ kc_item kc_mouse[NUM_MOUSE_CONTROLS] = {
 	{ 22,180,154,106,  8, 12, 24, 21, 15,"Bank L/R", BT_INVERT, 255, NULL, 0, NULL },
 	{ 23,180,162, 58, 26, 21,  5, 16, 24,"Throttle", BT_MOUSE_AXIS, 255, NULL, 0, NULL },
 	{ 24,180,162,106,  8, 22, 13, 23, 17,"Throttle", BT_INVERT, 255, NULL, 0, NULL },
-	{ 25, 25, 94, 85, 26,  3, 27, 10, 11,"Rear view", BT_MOUSE_BUTTON, 255, &Controls.rear_view_state, STATE_BIT5, &Controls.rear_view_count },
-	{ 26, 25, 70, 85, 26,  4,  2,  7,  8,"Drop bomb", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.drop_bomb_count },
-	{ 27, 25,102, 85, 26, 25, 28, 11, 12,"Cycle Primary", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.cycle_primary_count },
-	{ 28, 25,110, 85, 26, 27, 14, 12, 13,"Cycle Secondary", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.cycle_secondary_count },
+	{ 25, 25,110, 85, 26,  3, 27, 12, 27,"Rear view", BT_MOUSE_BUTTON, 255, &Controls.rear_view_state, STATE_BIT5, &Controls.rear_view_count },
+	{ 26, 25, 70, 85, 26,  4, 29,  7,  8,"Drop bomb", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.drop_bomb_count },
+	{ 27, 25,118, 85, 26, 25, 28, 25, 28,"Cycle Primary", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.cycle_primary_count },
+	{ 28, 25,126, 85, 26, 27, 14, 27, 13,"Cycle Secondary", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.cycle_secondary_count },
+	{ 29, 25, 78, 85, 26, 26, 30,  8,  9,"Fire portal 1", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.portal_blue_count },
+	{ 30, 25, 86, 85, 26, 29,  2,  9, 10,"Fire portal 2", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.portal_orange_count },
 };
 kc_item kc_d1x[NUM_D1X_CONTROLS] = {
-	{  0, 15, 69,142, 26, 35,  3, 35,  1,"LASER CANNON", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
-	{  1, 15, 69,200, 26, 33,  4,  0,  2,"LASER CANNON", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
-	{  2, 15, 69,258, 26, 34,  5,  1,  3,"LASER CANNON", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
+	{  0, 15, 69,142, 26, 29,  3, 29,  1,"LASER CANNON", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
+	{  1, 15, 69,200, 26, 27,  4,  0,  2,"LASER CANNON", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
+	{  2, 15, 69,258, 26, 28,  5,  1,  3,"LASER CANNON", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
 	{  3, 15, 77,142, 26,  0,  6,  2,  4,"VULCAN CANNON", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
 	{  4, 15, 77,200, 26,  1,  7,  3,  5,"VULCAN CANNON", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
 	{  5, 15, 77,258, 26,  2,  8,  4,  6,"VULCAN CANNON", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
@@ -289,15 +316,9 @@ kc_item kc_d1x[NUM_D1X_CONTROLS] = {
 	{ 24, 15,133,142, 26, 21, 27, 23, 25,"SMART MISSILE", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
 	{ 25, 15,133,200, 26, 22, 28, 24, 26,"SMART MISSILE", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
 	{ 26, 15,133,258, 26, 23, 29, 25, 27,"SMART MISSILE", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
-	{ 27, 15,141,142, 26, 24, 30, 26, 28,"MEGA MISSILE", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
-	{ 28, 15,141,200, 26, 25, 31, 27, 29,"MEGA MISSILE", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
-	{ 29, 15,141,258, 26, 26, 32, 28, 30,"MEGA MISSILE", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
-	{ 30, 15,149,142, 26, 27, 33, 29, 31,"BLUE PORTAL", BT_KEY, 255, NULL, 0, &Controls.portal_blue_count },
-	{ 31, 15,149,200, 26, 28, 34, 30, 32,"BLUE PORTAL", BT_JOY_BUTTON, 255, NULL, 0, &Controls.portal_blue_count },
-	{ 32, 15,149,258, 26, 29, 35, 31, 33,"BLUE PORTAL", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.portal_blue_count },
-	{ 33, 15,157,142, 26, 30,  1, 32, 34,"ORANGE PORTAL", BT_KEY, 255, NULL, 0, &Controls.portal_orange_count },
-	{ 34, 15,157,200, 26, 31,  2, 33, 35,"ORANGE PORTAL", BT_JOY_BUTTON, 255, NULL, 0, &Controls.portal_orange_count },
-	{ 35, 15,157,258, 26, 32,  0, 34,  0,"ORANGE PORTAL", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.portal_orange_count },
+	{ 27, 15,141,142, 26, 24,  1, 26, 28,"MEGA MISSILE", BT_KEY, 255, NULL, 0, &Controls.select_weapon_count },
+	{ 28, 15,141,200, 26, 25,  2, 27, 29,"MEGA MISSILE", BT_JOY_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
+	{ 29, 15,141,258, 26, 26,  0, 28,  0,"MEGA MISSILE", BT_MOUSE_BUTTON, 255, NULL, 0, &Controls.select_weapon_count },
 };
 
 void kc_drawitem( kc_item *item, int is_current );
@@ -649,15 +670,15 @@ int kconfig_key_command(window *wind, d_event *event, kc_menu *menu)
 		case KEY_CTRLED+KEY_R:	
 			if ( menu->items==kc_keyboard )
 				for (i=0; i<NUM_KEY_CONTROLS; i++ )
-					menu->items[i].value=DefaultKeySettings[0][i];
+					menu->items[i].value = kc_default(0, i);
 
 			if ( menu->items==kc_joystick )
 				for (i=0; i<NUM_JOYSTICK_CONTROLS; i++ )
-					menu->items[i].value = DefaultKeySettings[1][i];
+					menu->items[i].value = kc_default(1, i);
 
 			if ( menu->items==kc_mouse )
 				for (i=0; i<NUM_MOUSE_CONTROLS; i++ )
-					menu->items[i].value = DefaultKeySettings[2][i];
+					menu->items[i].value = kc_default(2, i);
 
 			if ( menu->items==kc_d1x )
 				for(i=0;i<NUM_D1X_CONTROLS;i++)
@@ -870,6 +891,9 @@ int kconfig_handler(window *wind, d_event *event, kc_menu *menu)
 			else
 				timer_delay2(50);
 			kconfig_draw(menu);
+#ifdef PORTAL_TEST
+			portaltest_screen_drawn();
+#endif
 			break;
 			
 		case EVENT_WINDOW_CLOSE:
@@ -878,13 +902,13 @@ int kconfig_handler(window *wind, d_event *event, kc_menu *menu)
 			// Update save values...
 			
 			for (i=0; i<NUM_KEY_CONTROLS; i++ ) 
-				PlayerCfg.KeySettings[0][i] = kc_keyboard[i].value;
+				*kc_saved(0, i) = kc_keyboard[i].value;
 			
 			for (i=0; i<NUM_JOYSTICK_CONTROLS; i++ ) 
-				PlayerCfg.KeySettings[1][i] = kc_joystick[i].value;
+				*kc_saved(1, i) = kc_joystick[i].value;
 
 			for (i=0; i<NUM_MOUSE_CONTROLS; i++ ) 
-				PlayerCfg.KeySettings[2][i] = kc_mouse[i].value;
+				*kc_saved(2, i) = kc_mouse[i].value;
 			
 			for (i=0; i<NUM_D1X_CONTROLS; i++)
 				PlayerCfg.KeySettingsD1X[i] = kc_d1x[i].value;
@@ -1226,16 +1250,6 @@ int is_key_rotate_event(d_event *event) {
 	return 0; 
 }
 
-// The portals' buttons, after the weapons' in the same table
-static void kc_press_portal(int type, int value)
-{
-	int i;
-
-	for (i = FIRST_PORTAL_CONTROL; i < NUM_D1X_CONTROLS; i++)
-		if (kc_d1x[i].type == type && kc_d1x[i].value < 255 && kc_d1x[i].value == value)
-			*kc_d1x[i].ci_count_ptr = 1;
-}
-
 void kconfig_read_controls(d_event *event, int automap_flag)
 {
 	// Don't read from the controls if we are locked into observing a specific player.
@@ -1280,8 +1294,6 @@ void kconfig_read_controls(d_event *event, int automap_flag)
 			}
 		
 			if (!automap_flag && event->type == EVENT_KEY_COMMAND)
-				kc_press_portal(BT_KEY, event_key_get_raw(event));
-			if (!automap_flag && event->type == EVENT_KEY_COMMAND)
 				for (i = 0, j = 0; i < 28; i += 3, j++)
 					if (kc_d1x[i].value < 255 && kc_d1x[i].value == event_key_get_raw(event))
 					{
@@ -1309,8 +1321,6 @@ void kconfig_read_controls(d_event *event, int automap_flag)
 				}
 			}
 			if (!automap_flag && event->type == EVENT_JOYSTICK_BUTTON_DOWN)
-				kc_press_portal(BT_JOY_BUTTON, event_joystick_get_button(event));
-			if (!automap_flag && event->type == EVENT_JOYSTICK_BUTTON_DOWN)
 				for (i = 1, j = 0; i < 29; i += 3, j++)
 					if (kc_d1x[i].value < 255 && kc_d1x[i].value == event_joystick_get_button(event))
 					{
@@ -1337,8 +1347,6 @@ void kconfig_read_controls(d_event *event, int automap_flag)
 						*kc_mouse[i].ci_count_ptr += 1;
 				}
 			}
-			if (!automap_flag && event->type == EVENT_MOUSE_BUTTON_DOWN)
-				kc_press_portal(BT_MOUSE_BUTTON, event_mouse_get_button(event));
 			if (!automap_flag && event->type == EVENT_MOUSE_BUTTON_DOWN)
 				for (i = 2, j = 0; i < 30; i += 3, j++)
 					if (kc_d1x[i].value < 255 && kc_d1x[i].value == event_mouse_get_button(event))
@@ -1430,6 +1438,9 @@ void kconfig_read_controls(d_event *event, int automap_flag)
 			}
 			break;
 	}
+
+	if (automap_flag) // not from in there
+		Controls.portal_blue_count = Controls.portal_orange_count = 0;
 
 	//------------ Read pitch_time -----------
 	if ( !Controls.slide_on_state )
@@ -1871,27 +1882,27 @@ void kc_set_controls()
 	int i;
 
 	for (i=0; i<NUM_KEY_CONTROLS; i++ )
-		kc_keyboard[i].value = PlayerCfg.KeySettings[0][i];
+		kc_keyboard[i].value = *kc_saved(0, i);
 
 	for (i=0; i<NUM_JOYSTICK_CONTROLS; i++ )
 	{
-		kc_joystick[i].value = PlayerCfg.KeySettings[1][i];
+		kc_joystick[i].value = *kc_saved(1, i);
 		if (kc_joystick[i].type == BT_INVERT )
 		{
 			if (kc_joystick[i].value!=1)
 				kc_joystick[i].value = 0;
-			PlayerCfg.KeySettings[1][i] = kc_joystick[i].value;
+			*kc_saved(1, i) = kc_joystick[i].value;
 		}
 	}
 
 	for (i=0; i<NUM_MOUSE_CONTROLS; i++ )
 	{
-		kc_mouse[i].value = PlayerCfg.KeySettings[2][i];
+		kc_mouse[i].value = *kc_saved(2, i);
 		if (kc_mouse[i].type == BT_INVERT )
 		{
 			if (kc_mouse[i].value!=1)
 				kc_mouse[i].value = 0;
-			PlayerCfg.KeySettings[2][i] = kc_mouse[i].value;
+			*kc_saved(2, i) = kc_mouse[i].value;
 		}
 	}
 

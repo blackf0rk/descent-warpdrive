@@ -6,8 +6,8 @@ openings you put on walls, joined to each other. Anyone can fly through anyone's
 ## Playing
 
 - **C** fires the blue one, **V** the orange one: a bolt from under the middle of your ship, and the portal opens where it
-  hits. Change them, or use joystick or mouse
-  buttons, under Options > Controls > Weapon keys (the last two rows).
+  hits. They're "Fire portal 1" and "Fire portal 2" under Options > Controls, on the Keyboard, Joystick and Mouse
+  screens.
 - Once both are up you see the other side through them, live, portals within portals included.
 - Firing one is free, takes a second to recharge, and moves that end if it's already somewhere. Only you see and hear it
   fired and landing: nobody else knows it's there. It goes through portals itself.
@@ -38,6 +38,7 @@ public tracker unless you turn "Track this game" on, so join by address.
     pwsh tool/test.ps1           # two games that fly through portals by themselves, and what went wrong
     pwsh tool/test.ps1 -Show     # pictures of portals, in build\test\show\screenshots
     pwsh tool/test.ps1 -Shots    # every weapon, homing, and portals fired as a player does
+    pwsh tool/test.ps1 -Keys     # binds portal keys on the controls screens and presses them
     pwsh tool/test.ps1 -Quick    # two games, straight to one shooting the other through a portal
 
 Tests run on a hidden desktop and leave the mouse, keyboard and focus alone.

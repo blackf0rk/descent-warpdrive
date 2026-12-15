@@ -2,18 +2,19 @@
 # -Mission: the .msn file to fly in (its .hog beside it), Chaos if none is given.
 # -Show: one game that takes pictures of portals instead, into build\test\show\screenshots.
 # -Shots: one game that fires every weapon at portals.
+# -Keys: one game that binds portal keys on the controls screens and presses them; pictures in build\test\keys\screenshots.
 # -Fire: one game that fires five portals, one at a time, to listen to with -Sound.
 # -Quick: two games, but straight to one shooting the other through a portal.
 # -Sound: what each game would have played goes to sound.raw beside it (44100 Hz, 16 bit, stereo).
 # Prints what they found; any line with FAIL in it is one. They run on a desktop that's never
 # shown (hidden.ps1), so they leave the mouse, keyboard and focus alone.
-param([string]$Hog = 'C:\Program Files\GOG Galaxy\Games\Descent', [string]$Mission, [switch]$Solo, [switch]$Show, [switch]$Shots, [switch]$Fire, [switch]$Sound, [switch]$Quick, [int]$Seconds = 240)
+param([string]$Hog = 'C:\Program Files\GOG Galaxy\Games\Descent', [string]$Mission, [switch]$Solo, [switch]$Show, [switch]$Shots, [switch]$Fire, [switch]$Keys, [switch]$Sound, [switch]$Quick, [int]$Seconds = 240)
 $root = Split-Path $PSScriptRoot
 . "$PSScriptRoot\hidden.ps1"
 if (-not $Mission) { $Mission = "$Hog\CHAOS.MSN" }
 $name = [IO.Path]::GetFileNameWithoutExtension($Mission)
 $games = @()
-$roles = if ($Show) { , 'show' } elseif ($Shots) { , 'shots' } elseif ($Fire) { , 'fire' } elseif ($Solo) { , 'solo' } else { 'host', 'join' }
+$roles = if ($Show) { , 'show' } elseif ($Shots) { , 'shots' } elseif ($Fire) { , 'fire' } elseif ($Keys) { , 'keys' } elseif ($Solo) { , 'solo' } else { 'host', 'join' }
 foreach ($role in $roles) {
     $dir = "$root\build\test\$role"
     if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
@@ -27,7 +28,7 @@ foreach ($role in $roles) {
     $games += Start-Hidden "$dir\d1x-redux.exe" $a $dir
 }
 $until = (Get-Date).AddSeconds($Seconds)
-$last = if ($Solo -or $Show -or $Shots -or $Fire) { 'solo done' } else { 'saw the other ship' }
+$last = if ($Solo -or $Show -or $Shots -or $Fire -or $Keys) { 'solo done' } else { 'saw the other ship' }
 while ((Get-Date) -lt $until -and -not ($games | Where-Object HasExited)) {
     Start-Sleep 2
     $log = "$root\build\test\$($roles[0])\ptest.txt"

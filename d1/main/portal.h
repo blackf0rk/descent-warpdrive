@@ -83,6 +83,7 @@ void portaltest_hit(int objnum); // physics.c
 void portaltest_stopped(int fate, int count, double from, double to, int objnum, double left); // physics.c
 int  portaltest_on(void);
 void portaltest_shot_crossed(object *obj); // portal.c
+void portaltest_screen_drawn(void); // kconfig.c
 void portaltest_shot_object(object *obj, const object *other); // physics.c
 void portaltest_shot_wall(object *obj, int seg, int side, const vms_vector *norm); // physics.c
 void portaltest_wall(int seg, int side, const vms_vector *norm); // physics.c

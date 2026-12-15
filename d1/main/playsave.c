@@ -892,6 +892,8 @@ int write_player_d1x(char *filename)
 		PHYSFSX_printf(fout,"0=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD1X[27],PlayerCfg.KeySettingsD1X[28],PlayerCfg.KeySettingsD1X[29]);
 		PHYSFSX_printf(fout,"11=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD1X[30],PlayerCfg.KeySettingsD1X[31],PlayerCfg.KeySettingsD1X[32]);
 		PHYSFSX_printf(fout,"12=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD1X[33],PlayerCfg.KeySettingsD1X[34],PlayerCfg.KeySettingsD1X[35]);
+		PHYSFSX_printf(fout,"13=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD1X[36],PlayerCfg.KeySettingsD1X[37],PlayerCfg.KeySettingsD1X[38]);
+		PHYSFSX_printf(fout,"14=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD1X[39],PlayerCfg.KeySettingsD1X[40],PlayerCfg.KeySettingsD1X[41]);
 		PHYSFSX_printf(fout,"[end]\n");
 		PHYSFSX_printf(fout,"[cockpit]\n");
 		PHYSFSX_printf(fout,"mode=%i\n",PlayerCfg.PreferredCockpitMode);

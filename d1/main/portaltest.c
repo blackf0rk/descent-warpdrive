@@ -5,6 +5,7 @@
  *                         all over the level and flies through each
  *   -portal_test join     joins it, and when the host has finished flies through the host's
  *   -portal_test solo     the same as host, alone in a single-player game
+ *   -portal_test keys     binds portal keys on the controls screens, with pictures of those, and presses them
  *   -portal_test fire     fires five portals, one at a time, to listen to
  *   -portal_test shots    fires every weapon at portals, alone
  * What happens goes to ptest.txt, in the folder it was started in.
@@ -33,6 +34,7 @@
 #include "gameseq.h"
 #include "mission.h"
 #include "playsave.h"
+#include "kconfig.h"
 #include "args.h"
 #include "timer.h"
 #include "strutil.h"
@@ -129,7 +131,7 @@ void portaltest_start(void)
 		pt_log("PTEST FAIL no mission %s\n", GameArg.PortalMission);
 		return;
 	}
-	if (!strcmp(role(), "solo") || !strcmp(role(), "show") || !strcmp(role(), "shots") || !strcmp(role(), "fire"))
+	if (!strcmp(role(), "solo") || !strcmp(role(), "show") || !strcmp(role(), "shots") || !strcmp(role(), "fire") || !strcmp(role(), "keys"))
 	{
 		Difficulty_level = 0;
 		StartNewGame(1);
@@ -1097,6 +1099,78 @@ static int sit_at(const portal *p, int d)
 	return 1;
 }
 
+// What's pressed on the controls screens, one a few frames after another. 1 is a picture.
+static const int Keyboard_script[] = { 1, SDLK_RIGHT, SDLK_RIGHT, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN, SDLK_g,
+	SDLK_RIGHT, SDLK_RETURN, SDLK_h, SDLK_DOWN, SDLK_RETURN, SDLK_j, 1, SDLK_ESCAPE, 0 };
+static const int Look_script[] = { 1, SDLK_ESCAPE, 0 };
+static const int *Script;
+
+void portaltest_screen_drawn(void)
+{
+	static int frames;
+
+	if (!portaltest_on() || !Script || !*Script || ++frames % 4)
+		return;
+	if (*Script == 1)
+		save_screen_shot(1);
+	else
+		press(*Script);
+	Script++;
+}
+
+static int keys(void)
+{
+	static const struct { int key, end; char name; } presses[] = { { SDLK_g, 0, 'G' }, { SDLK_h, 0, 'H' }, { SDLK_v, 1, 'V' }, { SDLK_j, 1, 'J' }, { SDLK_c, -1, 'C' } };
+	static char *titles[] = { "KEYBOARD", "JOYSTICK", "MOUSE", "WEAPON KEYS" };
+	static int step, pressed;
+	static fix64 next;
+	const ubyte *k = PlayerCfg.KeySettingsD1X;
+	int i, end = -1;
+
+	if (GameTime64 < next)
+		return 0;
+	if (step < 4)
+	{
+		Script = step ? Look_script : Keyboard_script;
+		kconfig(step, titles[step]);
+		step++;
+		next = GameTime64 + F1_0/10;
+		return 0;
+	}
+	if (step == 4)
+	{
+		ubyte was[sizeof(PlayerCfg.KeySettingsD1X)], main_keys[sizeof(PlayerCfg.KeySettings)];
+
+		pt_log("PTEST %s bound: portal 1 %02x %02x, portal 2 %02x %02x\n", k[30] == 0x22 && k[36] == 0x23 && k[33] == 0x2f && k[39] == 0x24 ? "ok" : "FAIL", k[30], k[36], k[33], k[39]);
+		memcpy(was, PlayerCfg.KeySettingsD1X, sizeof(was));
+		memcpy(main_keys, PlayerCfg.KeySettings, sizeof(main_keys));
+		write_player_file();
+		memset(PlayerCfg.KeySettingsD1X, 0x55, sizeof(was));
+		read_player_file();
+		pt_log("PTEST %s saved and loaded\n", !memcmp(was, PlayerCfg.KeySettingsD1X, sizeof(was)) && !memcmp(main_keys, PlayerCfg.KeySettings, sizeof(main_keys)) ? "ok" : "FAIL");
+		kc_set_controls();
+		step++;
+	}
+	if (pressed)
+	{
+		for (i = 0; i < PORTAL_BOLTS; i++)
+			if (Portal_bolts[i].active)
+				end = Portal_bolts[i].end;
+		if (end == -1)
+			end = portal_get(Player_num, 0)->active ? 0 : portal_get(Player_num, 1)->active ? 1 : -1;
+		pt_log("PTEST %s %c fired portal %d\n", end == presses[step - 5].end ? "ok" : "FAIL", presses[step - 5].name, end + 1);
+		pressed = 0;
+		step++;
+		next = GameTime64 + F1_0*3/2;
+		return step - 5 == sizeof(presses) / sizeof(presses[0]);
+	}
+	portals_drop_own();
+	press(presses[step - 5].key);
+	pressed = 1;
+	next = GameTime64 + F1_0/10;
+	return 0;
+}
+
 static int is_at(const object *o, const portal *p, int d)
 {
 	vms_vector pos;
@@ -1199,6 +1273,13 @@ void portaltest_frame(void)
 	if (!strcmp(role(), "show"))
 	{
 		show();
+		return;
+	}
+
+	if (!strcmp(role(), "keys"))
+	{
+		if ((Done = keys()))
+			pt_log("PTEST solo done\n");
 		return;
 	}
 

@@ -46,13 +46,12 @@ typedef struct _control_info {
 #define CONTROL_USING_JOYSTICK	1
 #define CONTROL_USING_MOUSE		2
 #define MOUSEFS_DELTA_RANGE 512
-#define NUM_D1X_CONTROLS    36 // ten weapons, then the two portals: a key, a joystick and a mouse button each
-#define MAX_D1X_CONTROLS    36
-#define FIRST_PORTAL_CONTROL 30
-#define NUM_KEY_CONTROLS 50
-#define NUM_JOYSTICK_CONTROLS 48
-#define NUM_MOUSE_CONTROLS 29
-#define MAX_CONTROLS 50
+#define NUM_D1X_CONTROLS    30
+#define MAX_D1X_CONTROLS    42 // the ten weapons, then the portals (Portal_slots in kconfig.c)
+#define NUM_KEY_CONTROLS 54
+#define NUM_JOYSTICK_CONTROLS 52
+#define NUM_MOUSE_CONTROLS 31
+#define MAX_CONTROLS 50 // in the pilot's file
 
 extern control_info Controls;
 extern void kconfig_read_controls(d_event *event, int automap_flag);
