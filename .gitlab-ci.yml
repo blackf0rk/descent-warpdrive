@@ -101,6 +101,6 @@ github release:
     - git fetch -f origin "refs/tags/$CI_COMMIT_TAG:refs/tags/$CI_COMMIT_TAG"
     - git push github "refs/tags/$CI_COMMIT_TAG"
     - export GH_TOKEN="$GITHUB_TOKEN"
-    - gh release create "$CI_COMMIT_TAG" -R "$HERE" --verify-tag --title "Descent Warpdrive ${CI_COMMIT_TAG#v}" --notes-from-tag
+    - git tag -l --format="%(contents)" "$CI_COMMIT_TAG" | gh release create "$CI_COMMIT_TAG" -R "$HERE" --verify-tag --title "Descent Warpdrive ${CI_COMMIT_TAG#v}" --notes-file -
       build/Descent-Warpdrive-Setup.exe build/Descent-Warpdrive-Windows.zip build-mac/Descent-Warpdrive-Mac.dmg
       build-linux/Descent-Warpdrive-Linux.tar.gz
