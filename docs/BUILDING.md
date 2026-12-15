@@ -24,11 +24,10 @@ and `portaltest.c` the test. The fire, impact and open portal sounds are in `d1/
 
 ## Linux and Mac
 
-GitHub makes both downloads: Actions > Downloads > Run workflow (`.github/workflows/package.yml`, which also lists the
-packages they need). The same by hand:
+`.gitlab-ci.yml` makes all three downloads and lists the packages they need. The same by hand:
 
     bash tool/package-linux.sh   # build-linux/Descent-Warpdrive-Linux.tar.gz
-    bash tool/package-mac.sh     # build-mac/Descent-Warpdrive-Mac.zip, for the kind of Mac it's run on
+    bash tool/package-mac.sh     # build-mac/Descent-Warpdrive-Mac.zip, for both kinds of Mac
 
 The logos and icons are in `branding`.
 

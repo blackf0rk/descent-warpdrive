@@ -10,8 +10,8 @@ $bat = "$vs\VC\Auxiliary\Build\vcvarsamd64_x86.bat"
 cmd /c "`"$bat`" >nul && set" | ForEach-Object { if ($_ -match '^([^=]+)=(.*)$') { Set-Item "env:$($matches[1])" $matches[2] } }
 if (-not $env:VCPKG_ROOT) { $env:VCPKG_ROOT = "$vs\VC\vcpkg" }
 if (-not (Test-Path "$out\build.ninja")) {
-    cmake -S "$root\d1" -B $out -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_C_COMPILER=cl.exe `
-        -DCMAKE_CXX_COMPILER=cl.exe "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" `
+    cmake -S "$root\d1" -B $out -G Ninja -DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_C_COMPILER=cl.exe" `
+        "-DCMAKE_CXX_COMPILER=cl.exe" "-DCMAKE_TOOLCHAIN_FILE=$env:VCPKG_ROOT\scripts\buildsystems\vcpkg.cmake" `
         -DVCPKG_TARGET_TRIPLET=x86-windows "-DPORTAL_TEST=$opt"
     if ($LASTEXITCODE) { exit $LASTEXITCODE }
 }

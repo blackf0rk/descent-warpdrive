@@ -1,12 +1,12 @@
 #!/bin/bash
 # Builds Descent Warpdrive and packs it for players on Linux: build-linux/Descent-Warpdrive-Linux.tar.gz, with an AppImage in it.
-# .github/workflows/package.yml runs this; on a PC, it needs the packages that installs. Anything given goes to cmake.
+# .gitlab-ci.yml runs this; on a PC, it needs the packages that installs. Anything given goes to cmake.
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 out=${OUT:-$root/build-linux}
 export APPIMAGE_EXTRACT_AND_RUN=1 ARCH=x86_64
 cmake -S "$root/d1" -B "$out/d1" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DOpenGL_GL_PREFERENCE=LEGACY "$@"
-cmake --build "$out/d1" -j"$(nproc)"
+cmake --build "$out/d1" -j"${JOBS:-$(nproc)}"
 
 cd "$out"
 get() { [ -f "$1" ] || curl -sSfL -o "$1" "$2"; chmod a+x "$1"; }
