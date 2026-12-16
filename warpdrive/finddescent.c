@@ -32,7 +32,7 @@
 #define IS_IT "*Warpdrive*) continue;; *2*|*[Ii][Ii]*) ;; *) continue;;"
 #else
 #define GAME "Descent 1"
-#define ME "Descent Warpdrive"
+#define ME "Descent 1 Warpdrive"
 #define REMEMBERED "descent-folder.txt"
 #define SHOP "https://www.gog.com/en/game/descent"
 #define GOG_KEY "1207663083"
@@ -267,11 +267,16 @@ static void not_there(void)
 
 #endif
 
+int is_descent_here(void)
+{
+	return have_it() || try_remembered() || try_shops();
+}
+
 int find_descent(void)
 {
 	char dir[PATH_MAX];
 
-	if (have_it() || try_remembered() || try_shops())
+	if (is_descent_here())
 		return 1;
 	if (!wants_to_show_it())
 		return 0;

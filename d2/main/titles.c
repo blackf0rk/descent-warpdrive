@@ -186,6 +186,12 @@ void show_titles(void)
 	int played=MOVIE_NOT_PLAYED;    //default is not played
 	int song_playing = 0;
 
+	if (GameArg.SysNoTitles)
+	{
+		songs_play_song( SONG_TITLE, 1);
+		return;
+	}
+
 #define MOVIE_REQUIRED 1	//(!is_D2_OEM && !is_SHAREWARE && !is_MAC_SHARE)	// causes segfault
 
 	{       //show bundler screens

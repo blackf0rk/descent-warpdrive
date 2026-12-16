@@ -118,6 +118,7 @@ void print_commandline_help()
 	printf( "  -window                       Run the game in a window\n");
 	printf( "  -noborders                    Do not show borders in window mode\n");
 	printf( "  -nomovies                     Don't play movies\n");
+	printf( "  -notitles                     Skip title screens and the intro movie\n");
 
 	printf( "\n Controls:\n\n");
 	printf( "  -nocursor                     Hide mouse cursor\n");
@@ -343,6 +344,9 @@ int main(int argc, char *argv[])
 	
 	if (!PHYSFSX_checkSupportedArchiveTypes())
 		return(0);
+
+	if (argc == 2 && !strcmp(argv[1], "-have")) // the installer wants to know; 10 is yes
+		return is_descent_here() ? 10 : 0;
 
 	if (!find_descent())
 		return(0);

@@ -65,6 +65,25 @@ void PHYSFSX_init(int argc, char *argv[])
 	}
 #endif
 	
+#ifdef _WIN32
+	// With Descent 1's beside it, this one's pilots, settings and missions go in a folder of their own
+	if (PHYSFS_setWriteDir(base_dir) && PHYSFS_addToSearchPath(base_dir, 1))
+	{
+		int shared = PHYSFS_exists("Descent 1 Warpdrive.exe") && PHYSFS_mkdir("Descent 2/missions");
+		
+		PHYSFS_removeFromSearchPath(base_dir);
+		if (shared)
+		{
+			char *own = malloc(strlen(base_dir) + 12);
+			
+			sprintf(own, "%sDescent 2\\", base_dir);
+			free(base_dir);
+			base_dir = own;
+		}
+	}
+	PHYSFS_setWriteDir(NULL);
+#endif
+	
 #if (defined(__APPLE__) && defined(__MACH__))	// others?
 	chdir(base_dir);	// make sure relative hogdir paths work
 #endif

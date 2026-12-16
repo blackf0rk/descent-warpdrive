@@ -27,7 +27,7 @@ foreach ($role in $roles) {
     New-Item -ItemType Directory "$dir\missions" | Out-Null
     Copy-Item $Mission, ([IO.Path]::ChangeExtension($Mission, 'hog')) "$dir\missions"
     Copy-Item "$test\main\*.exe", "$test\main\*.dll" $dir
-    $a = "-hogdir `"$Hog`" -window -nosound -nomusic -notitles$(if ($D2) { " -nomovies" }) -nojoystick -nomouse -tracker_hostaddr 127.0.0.1 -portal_test $role -portal_mission `"$name`""
+    $a = "-hogdir `"$Hog`" -window -nosound -nomusic -notitles -nojoystick -nomouse -tracker_hostaddr 127.0.0.1 -portal_test $role -portal_mission `"$name`""
     if ($Sound) { $a = $a -replace ' -nosound', ''; $env:SDL_AUDIODRIVER = 'disk'; $env:SDL_DISKAUDIODELAY = '46'; $env:SDL_DISKAUDIOFILE = "$dir\sound.raw" }
     if ($Quick) { $a += ' -portal_quick' }
     if ($Pics -or $Film) { Set-Content "$dir\descent.cfg" "ResolutionX=1280`nResolutionY=800`nAspectX=5`nAspectY=8`nWindowMode=1" }

@@ -50,6 +50,7 @@ typedef struct Arg
 	int SysNoBorders;
 	int SysAutoDemo;
 	int SysNoMovies;
+	int SysNoTitles;
 	int CtlNoCursor;
 	int CtlNoMouse;
 	int CtlNoJoystick;

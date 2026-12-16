@@ -334,6 +334,9 @@ int main(int argc, char *argv[])
 	if (!PHYSFSX_checkSupportedArchiveTypes())
 		return(0);
 
+	if (argc == 2 && !strcmp(argv[1], "-have")) // the installer wants to know; 10 is yes
+		return is_descent_here() ? 10 : 0;
+
 	if (!find_descent())
 		return(0);
 

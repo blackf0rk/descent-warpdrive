@@ -1,10 +1,14 @@
-; The Windows installer. It asks nothing: it puts the game in the player's own folder (so no administrator prompt) and
-; ends on one page that offers to play and to put a shortcut on the desktop. The game finds their Descent by itself
-; (warpdrive/finddescent.c). tool/package-installer.sh runs this.
+; The Windows installer. It asks nothing: it puts both games in the player's own folder (so no administrator prompt) and
+; ends on one page that offers a shortcut on the desktop. The games find their own Descent (warpdrive/finddescent.c), and
+; run with -have they say if they did: those get the shortcut, or both if neither did. tool/package-installer.sh runs this.
 Unicode true
 !include MUI2.nsh
+!include LogicLib.nsh
+!include nsDialogs.nsh
 
 !define NAME "Descent Warpdrive"
+!define ONE "Descent 1 Warpdrive"
+!define TWO "Descent 2 Warpdrive"
 !define UNINSTALL "Software\Microsoft\Windows\CurrentVersion\Uninstall\${NAME}"
 
 Name "${NAME}"
@@ -18,6 +22,9 @@ SetCompressor /SOLID lzma
 BrandingText " "
 AutoCloseWindow true
 
+Var HaveOne
+Var HaveTwo
+
 VIProductVersion "${VERSION}.0.0"
 VIAddVersionKey ProductName "${NAME}"
 VIAddVersionKey FileDescription "${NAME} Setup"
@@ -25,51 +32,73 @@ VIAddVersionKey FileVersion "${VERSION}"
 VIAddVersionKey ProductVersion "${VERSION}"
 VIAddVersionKey LegalCopyright "See the licenses folder"
 
-!define MUI_ICON "${BRANDING}/D1/icon/windows/D1-icon-orange.ico"
-!define MUI_UNICON "${BRANDING}/D1/icon/windows/D1-icon-orange.ico"
+!define MUI_ICON "${BRANDING}/Descent-Warpdrive/icon/windows/Descent-icon-split.ico"
+!define MUI_UNICON "${BRANDING}/Descent-Warpdrive/icon/windows/Descent-icon-split.ico"
 !define MUI_WELCOMEFINISHPAGE_BITMAP "${ART}"
 
 !insertmacro MUI_PAGE_INSTFILES
 !define MUI_FINISHPAGE_TITLE "Ready to warp."
 !define MUI_FINISHPAGE_TEXT "C fires the blue portal.$\r$\nV fires the orange portal.$\r$\nFly in one, come out the other."
-!define MUI_FINISHPAGE_RUN
-!define MUI_FINISHPAGE_RUN_TEXT "Play now"
-!define MUI_FINISHPAGE_RUN_FUNCTION Play
 !define MUI_FINISHPAGE_SHOWREADME
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Put a shortcut on my desktop"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION DesktopShortcut
-!define MUI_FINISHPAGE_BUTTON "Let's go"
+!define MUI_FINISHPAGE_BUTTON "Done"
+!define MUI_PAGE_CUSTOMFUNCTION_SHOW WhichOnes
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE English
 
-; Its files can't be changed while it runs
+; Its files can't be changed while one of them runs
 !macro WAIT_UNTIL_CLOSED un
 Function ${un}WaitUntilClosed
-    again:
-    IfFileExists "$INSTDIR\${NAME}.exe" 0 closed
-    ClearErrors
-    FileOpen $0 "$INSTDIR\${NAME}.exe" a
-    IfErrors 0 free
-    MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "${NAME} is running. Close it, then click Retry." /SD IDCANCEL IDRETRY again
-    Quit
-    free:
-    FileClose $0
-    closed:
+    ${For} $1 1 3
+        ${If} $1 = 3
+            StrCpy $2 "${NAME}" ; what Descent 1's was called up to 0.3
+        ${Else}
+            StrCpy $2 "Descent $1 Warpdrive"
+        ${EndIf}
+        ${DoWhile} ${FileExists} "$INSTDIR\$2.exe"
+            ClearErrors
+            FileOpen $0 "$INSTDIR\$2.exe" a
+            ${IfNot} ${Errors}
+                FileClose $0
+                ${ExitDo}
+            ${EndIf}
+            MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "$2 is running. Close it, then click Retry." /SD IDCANCEL IDRETRY +2
+            Quit
+        ${Loop}
+    ${Next}
 FunctionEnd
 !macroend
 !insertmacro WAIT_UNTIL_CLOSED ""
 !insertmacro WAIT_UNTIL_CLOSED "un."
 
-Function Play
-    SetOutPath "$INSTDIR"
-    Exec '"$INSTDIR\${NAME}.exe" -notitles'
+Function LookForThem
+    ExecWait '"$INSTDIR\${ONE}.exe" -have' $HaveOne
+    ExecWait '"$INSTDIR\${TWO}.exe" -have' $HaveTwo
+    ${If} $HaveOne <> 10
+    ${AndIf} $HaveTwo <> 10
+        StrCpy $HaveOne 10
+        StrCpy $HaveTwo 10
+    ${EndIf}
+FunctionEnd
+
+Function WhichOnes
+    ${If} $HaveOne = 10
+    ${AndIf} $HaveTwo = 10
+        ${NSD_SetText} $mui.FinishPage.ShowReadme "Put shortcuts on my desktop"
+    ${EndIf}
 FunctionEnd
 
 Function DesktopShortcut
     SetOutPath "$INSTDIR" ; where the shortcut starts the game
-    CreateShortcut "$DESKTOP\${NAME}.lnk" "$INSTDIR\${NAME}.exe" "-notitles"
+    ${If} $HaveOne = 10
+        CreateShortcut "$DESKTOP\${ONE}.lnk" "$INSTDIR\${ONE}.exe" "-notitles"
+    ${EndIf}
+    ${If} $HaveTwo = 10
+        CreateShortcut "$DESKTOP\${TWO}.lnk" "$INSTDIR\${TWO}.exe" "-notitles"
+    ${EndIf}
 FunctionEnd
 
 Section
@@ -81,12 +110,19 @@ Section
     SetOutPath "$INSTDIR\licenses"
     File "${FILES}/licenses/*.txt"
     CreateDirectory "$INSTDIR\missions"
+    CreateDirectory "$INSTDIR\Descent 2\missions"
     SetOutPath "$INSTDIR"
-    CreateShortcut "$SMPROGRAMS\${NAME}.lnk" "$INSTDIR\${NAME}.exe" "-notitles"
+    CreateShortcut "$SMPROGRAMS\${ONE}.lnk" "$INSTDIR\${ONE}.exe" "-notitles"
+    CreateShortcut "$SMPROGRAMS\${TWO}.lnk" "$INSTDIR\${TWO}.exe" "-notitles"
+    ; Up to 0.3 there was only Descent 1, called this
+    Delete "$INSTDIR\${NAME}.exe"
+    Delete "$SMPROGRAMS\${NAME}.lnk"
+    Delete "$DESKTOP\${NAME}.lnk"
+    Call LookForThem
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "${UNINSTALL}" DisplayName "${NAME}"
     WriteRegStr HKCU "${UNINSTALL}" DisplayVersion "${VERSION}"
-    WriteRegStr HKCU "${UNINSTALL}" DisplayIcon "$INSTDIR\${NAME}.exe"
+    WriteRegStr HKCU "${UNINSTALL}" DisplayIcon "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "${UNINSTALL}" InstallLocation "$INSTDIR"
     WriteRegStr HKCU "${UNINSTALL}" UninstallString '"$INSTDIR\Uninstall.exe"'
     WriteRegDWORD HKCU "${UNINSTALL}" NoModify 1
@@ -96,7 +132,8 @@ SectionEnd
 ; Takes away what it put there. Pilots, saved games and maps stay
 Section Uninstall
     Call un.WaitUntilClosed
-    Delete "$INSTDIR\${NAME}.exe"
+    Delete "$INSTDIR\${ONE}.exe"
+    Delete "$INSTDIR\${TWO}.exe"
     Delete "$INSTDIR\*.dll"
     Delete "$INSTDIR\README.txt"
     Delete "$INSTDIR\licenses\*.txt"
@@ -104,10 +141,17 @@ Section Uninstall
     Delete "$INSTDIR\gamelog.txt"
     Delete "$INSTDIR\descent.cfg"
     Delete "$INSTDIR\descent-folder.txt"
-    Delete "$DESKTOP\${NAME}.lnk"
-    Delete "$SMPROGRAMS\${NAME}.lnk"
+    Delete "$INSTDIR\Descent 2\gamelog.txt"
+    Delete "$INSTDIR\Descent 2\descent.cfg"
+    Delete "$INSTDIR\Descent 2\descent2-folder.txt"
+    Delete "$DESKTOP\${ONE}.lnk"
+    Delete "$DESKTOP\${TWO}.lnk"
+    Delete "$SMPROGRAMS\${ONE}.lnk"
+    Delete "$SMPROGRAMS\${TWO}.lnk"
     RMDir "$INSTDIR\licenses"
     RMDir "$INSTDIR\missions"
+    RMDir "$INSTDIR\Descent 2\missions"
+    RMDir "$INSTDIR\Descent 2"
     RMDir "$INSTDIR"
     DeleteRegKey HKCU "${UNINSTALL}"
 SectionEnd
