@@ -46,6 +46,7 @@ char copyright[] = "DESCENT II  COPYRIGHT (C) 1994-1996 PARALLAX SOFTWARE CORPOR
 #include "bm.h"
 #include "inferno.h"
 #include "finddescent.h"
+#include "update.h"
 #include "portal.h"
 #include "dxxerror.h"
 #include "game.h"
@@ -406,6 +407,7 @@ int main(int argc, char *argv[])
 	PHYSFSX_addArchiveContent();
 
 	arch_init();
+	update_look();
 
 	select_tmap(GameArg.DbgTexMap);
 

@@ -70,6 +70,7 @@ add_executable (d1x-redux
     ${CMAKE_SOURCE_DIR}/../warpdrive/portaldraw.c
     ${CMAKE_SOURCE_DIR}/../warpdrive/portalsound.c
     ${CMAKE_SOURCE_DIR}/../warpdrive/portaltest.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/update.c
     )
 
 include_directories(${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/arch/include ${CMAKE_SOURCE_DIR}/main ${CMAKE_SOURCE_DIR}/../warpdrive)
@@ -104,7 +105,7 @@ if(UDP)
 endif()
 
 if(WIN32)
-    target_link_libraries(d1x-redux PUBLIC glu32 winmm ws2_32 dbghelp)
+    target_link_libraries(d1x-redux PUBLIC glu32 winmm ws2_32 dbghelp winhttp wintrust)
     target_link_libraries(d1x-redux PRIVATE arch_win32)
     target_sources(d1x-redux PRIVATE
         ${CMAKE_SOURCE_DIR}/../branding/D1/icon/windows/D1-icon-orange.ico

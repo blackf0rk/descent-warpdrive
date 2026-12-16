@@ -8,6 +8,13 @@ if it needs one, is indented lines after a blank line.
 
 ## Unreleased
 
+### New
+
+- Updates from the main menu
+
+  It says when there's a new version. Press U: on Windows the game updates itself and starts again, on Mac and Linux the
+  download page opens.
+
 ### Fixed
 
 - Mac: screenshots aren't black any more

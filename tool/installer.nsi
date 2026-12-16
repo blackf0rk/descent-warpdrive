@@ -1,9 +1,13 @@
 ; The Windows installer. It asks nothing: it puts both games in the player's own folder (so no administrator prompt) and
 ; ends on one page that offers a shortcut on the desktop. The games find their own Descent (warpdrive/finddescent.c), and
 ; run with -have they say if they did: those get the shortcut, or both if neither did. tool/package-installer.sh runs this.
+;
+; A game that updates itself (warpdrive/update.c) runs it with /UPDATE=1, or 2 if it's Descent 2. Then it waits for the game
+; to close, leaves out the last page and starts the game again, with what's in WARPDRIVE_ARGS.
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
+!include FileFunc.nsh
 !include nsDialogs.nsh
 
 !define NAME "Descent Warpdrive"
@@ -24,6 +28,7 @@ AutoCloseWindow true
 
 Var HaveOne
 Var HaveTwo
+Var Update ; the game to start again, or nothing
 
 VIProductVersion "${VERSION}.0.0"
 VIAddVersionKey ProductName "${NAME}"
@@ -43,15 +48,43 @@ VIAddVersionKey LegalCopyright "See the licenses folder"
 !define MUI_FINISHPAGE_SHOWREADME_TEXT "Put a shortcut on my desktop"
 !define MUI_FINISHPAGE_SHOWREADME_FUNCTION DesktopShortcut
 !define MUI_FINISHPAGE_BUTTON "Done"
+!define MUI_PAGE_CUSTOMFUNCTION_PRE NotInAnUpdate
 !define MUI_PAGE_CUSTOMFUNCTION_SHOW WhichOnes
 !insertmacro MUI_PAGE_FINISH
 !insertmacro MUI_UNPAGE_CONFIRM
 !insertmacro MUI_UNPAGE_INSTFILES
 !insertmacro MUI_LANGUAGE English
 
+Function .onInit
+    ${GetParameters} $0
+    ${GetOptions} $0 "/UPDATE=" $Update
+    ${If} $Update <> 1
+    ${AndIf} $Update <> 2
+        StrCpy $Update ""
+    ${Else}
+        IntOp $Update $Update + 0
+    ${EndIf}
+FunctionEnd
+
+Function NotInAnUpdate
+    ${If} $Update != ""
+        Abort
+    ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+    ${If} $Update != ""
+        HideWindow
+        ReadEnvStr $0 WARPDRIVE_ARGS
+        SetOutPath "$INSTDIR"
+        Exec '"$INSTDIR\Descent $Update Warpdrive.exe" $0'
+    ${EndIf}
+FunctionEnd
+
 ; Its files can't be changed while one of them runs
 !macro WAIT_UNTIL_CLOSED un
 Function ${un}WaitUntilClosed
+    StrCpy $3 0
     ${For} $1 1 3
         ${If} $1 = 3
             StrCpy $2 "${NAME}" ; what Descent 1's was called up to 0.3
@@ -64,6 +97,12 @@ Function ${un}WaitUntilClosed
             ${IfNot} ${Errors}
                 FileClose $0
                 ${ExitDo}
+            ${EndIf}
+            ${If} $Update != "" ; the game that started this is on its way out
+            ${AndIf} $3 < 40
+                IntOp $3 $3 + 1
+                Sleep 250
+                ${Continue}
             ${EndIf}
             MessageBox MB_RETRYCANCEL|MB_ICONINFORMATION "$2 is running. Close it, then click Retry." /SD IDCANCEL IDRETRY +2
             Quit
