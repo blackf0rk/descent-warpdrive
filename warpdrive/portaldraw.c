@@ -41,6 +41,8 @@
 #endif
 #endif
 
+#define POINTS (void *) // Descent 2 wants these const
+
 extern vms_vector Viewer_eye; // render.c
 
 #define PORTAL_DEPTH    4
@@ -280,7 +282,7 @@ static void strip(const portal *p, int tex, float t0, float t1, float r0, float 
 	set_uv(&uv[3], u0, v1);
 	light[0] = light[1] = *outer;
 	light[2] = light[3] = *inner;
-	g3_draw_tmap(4, list, uv, light, Tex[tex]);
+	g3_draw_tmap(4, POINTS list, uv, light, Tex[tex]);
 }
 
 static void draw_disc(const portal *p, float radius)
@@ -294,7 +296,7 @@ static void draw_disc(const portal *p, float radius)
 		list[i] = &pts[i];
 	}
 	gr_setcolor(BM_XRGB(0, 0, 0));
-	g3_draw_poly(PORTAL_SIDES, list);
+	g3_draw_poly(PORTAL_SIDES, POINTS list);
 }
 
 // Plasma swirling inward over the part of the hole that's shut
@@ -356,7 +358,7 @@ static void draw_scorch(const portal *p, float scale)
 		set_light(&light[k], 1, 1, 1);
 	}
 	gr_settransblend(8, GR_BLEND_NORMAL);
-	g3_draw_tmap(4, list, uv, light, Tex[TEX_SCORCH]);
+	g3_draw_tmap(4, POINTS list, uv, light, Tex[TEX_SCORCH]);
 	gr_settransblend(GR_FADE_OFF, GR_BLEND_NORMAL);
 }
 
@@ -431,7 +433,7 @@ static void draw_ring(const portal *p, int end, float scale, float spin, int ope
 						q = 1;
 					set_light(&light[c], l * (hue[0] + (hot[0] - hue[0]) * q), l * (hue[1] + (hot[1] - hue[1]) * q), l * (hue[2] + (hot[2] - hue[2]) * q));
 				}
-				g3_draw_tmap(4, list, uv, light, Tex[k ? TEX_PLASMA : TEX_STREAM]);
+				g3_draw_tmap(4, POINTS list, uv, light, Tex[k ? TEX_PLASMA : TEX_STREAM]);
 			}
 		}
 	}
@@ -480,7 +482,7 @@ static void draw_ring(const portal *p, int end, float scale, float spin, int ope
 			ring_point(&pt[1], p, at + w / r, r * scale, z);
 			ring_point(&pt[2], p, at2 + w * 0.8f / r2, r2 * scale, z2);
 			ring_point(&pt[3], p, at2 - w * 0.8f / r2, r2 * scale, z2);
-			g3_draw_tmap(4, list, uv, light, Tex[TEX_STREAM]);
+			g3_draw_tmap(4, POINTS list, uv, light, Tex[TEX_STREAM]);
 #ifdef OGL
 			glEnable(GL_CULL_FACE);
 #endif
@@ -531,7 +533,7 @@ static void glow(const portal_view *v, const vms_vector *at, float size, float t
 		set_light(&light[k], hue[0] * bright, hue[1] * bright, hue[2] * bright);
 	}
 	if (!off)
-		g3_draw_tmap(4, list, uv, light, Tex[TEX_GLOW]);
+		g3_draw_tmap(4, POINTS list, uv, light, Tex[TEX_GLOW]);
 }
 
 #define TAIL_LENGTH 9.0f
@@ -663,7 +665,7 @@ static void draw_flashes(const portal_view *v, int depth_buffer, int eye_seg)
 		PIGGY_PAGE_IN(vc->frames[frame]);
 		if (PlayerCfg.AlphaEffects)
 			gr_settransblend(GR_FADE_OFF, GR_BLEND_ADDITIVE_C);
-		g3_draw_tmap(4, list, uv, light, &GameBitmaps[vc->frames[frame].index]);
+		g3_draw_tmap(4, POINTS list, uv, light, &GameBitmaps[vc->frames[frame].index]);
 		gr_settransblend(GR_FADE_OFF, GR_BLEND_NORMAL);
 	}
 }

@@ -119,9 +119,9 @@ static int trace(const vms_vector *from, int seg, const vms_vector *to, fvi_info
 {
 	fvi_query fq;
 
-	fq.p0 = from;
+	fq.p0 = (vms_vector *)from;
 	fq.startseg = seg;
-	fq.p1 = to;
+	fq.p1 = (vms_vector *)to;
 	fq.rad = 0;
 	fq.thisobjnum = Trace_for >= 0 ? Trace_for : ConsoleObject - Objects;
 	fq.ignore_obj_list = NULL;
