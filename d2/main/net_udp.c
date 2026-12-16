@@ -37,6 +37,7 @@
 #include "net_udp.h"
 #include "game.h"
 #include "multi.h"
+#include "portal.h"
 #include "endlevel.h"
 #include "palette.h"
 #include "cntrlcen.h"
@@ -622,10 +623,7 @@ int udp_receive_packet(int socknum, ubyte *text, int len, struct _sockaddr *send
 /* Tracker initialization */
 int udp_tracker_init()
 {
-	int tracker_port = d_rand() % 0xffff;
-
-	while (tracker_port <= 1024)
-		tracker_port = d_rand() % 0xffff;
+	int tracker_port = 0; // any free one: two games started on one PC would pick the same "random" one
 
 	// Zero it out
 	memset( &TrackerSocket, 0, sizeof( TrackerSocket ) );
@@ -1126,6 +1124,10 @@ static int manual_join_game_handler(newmenu *menu, d_event *event, direct_join *
 			break;
 			
 		case EVENT_IDLE:
+#ifdef PORTAL_TEST
+			if (portaltest_on() && !dj->connecting)
+				portaltest_press_enter();
+#endif
 			if (dj->connecting)
 			{
 				if (net_udp_game_connect(dj))
@@ -3747,6 +3749,20 @@ int net_udp_start_poll( newmenu *menu, d_event *event, void *userdata )
 	
 	Assert(Network_status == NETSTAT_STARTING);
 
+#ifdef PORTAL_TEST
+	static fix64 test_ready;
+	if (portaltest_on() && N_players >= 2 && test_ready >= 0)
+	{
+		if (!test_ready)
+			test_ready = timer_query();
+		else if (timer_query() > test_ready + F1_0)
+		{
+			test_ready = -1;
+			portaltest_press_enter();
+		}
+	}
+#endif
+
 	for (i=1; i<nitems; i++ ) {
 		if ( (i>= N_players) && (menus[i].value) ) {
 			menus[i].value = 0;
@@ -4200,6 +4216,15 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 	newmenu_item *menus = newmenu_get_items(menu);
 	int citem = newmenu_get_citem(menu);
 
+#ifdef PORTAL_TEST
+	static int test_started;
+	if (portaltest_on() && !test_started && event->type == EVENT_IDLE)
+	{
+		test_started = 1;
+		portaltest_press_enter();
+	}
+#endif
+
 	switch (event->type)
 	{
 		case EVENT_NEWMENU_CHANGED:
@@ -4365,6 +4390,38 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 	return 0;
 }
 
+static int Host_now; // don't wait for players, they can join as it goes
+
+// Host an anarchy game on a mission's first level with the usual settings, without the menus (-host)
+int net_udp_host_now(char *mission)
+{
+	int i, ok;
+
+	if (!load_mission_by_name(mission))
+	{
+		nm_messagebox(TXT_ERROR, 1, TXT_OK, "No mission called %s", mission);
+		return 0;
+	}
+	multi_protocol = MULTI_PROTO_UDP;
+	net_udp_init();
+	net_udp_reset_connection_statuses();
+	change_playernum_to(0);
+	for (i = 1; i < MAX_PLAYERS; i++)
+		Players[i].callsign[0] = 0;
+	sprintf(Netgame.game_name, "%s%s", Players[Player_num].callsign, TXT_S_GAME);
+	snprintf(UDP_MyPort, sizeof(UDP_MyPort), "%d", GameArg.MplUdpMyPort ? GameArg.MplUdpMyPort : UDP_PORT_DEFAULT);
+	netgame_set_defaults();
+	strcpy(Netgame.mission_name, Current_mission_filename);
+	strcpy(Netgame.mission_title, Current_mission_longname);
+	Netgame.levelnum = 1;
+	Host_now = 1;
+	ok = net_udp_start_game();
+	Host_now = 0;
+	if (!ok)
+		net_udp_close();
+	return ok;
+}
+
 void netgame_set_defaults()
 {
 	Netgame.gamemode = 0;
@@ -4410,7 +4467,7 @@ void netgame_set_defaults()
 	Netgame.DisableGaussSplash = 0;
 
 #ifdef USE_TRACKER
-	Netgame.Tracker = 1;
+	Netgame.Tracker = 0; // other ports' players would see the game and couldn't join it
 #endif
 }
 
@@ -5097,7 +5154,7 @@ GetPlayersAgain:
 		udp_tracker_register();
 #endif
 
-	j=newmenu_do1( NULL, title, MAX_PLAYERS+4, m, net_udp_start_poll, NULL, 1 );
+	j=Host_now ? 0 : newmenu_do1( NULL, title, MAX_PLAYERS+4, m, net_udp_start_poll, NULL, 1 );
 
 	save_nplayers = N_players;
 
@@ -7773,6 +7830,10 @@ int net_udp_show_game_info()
 	int c;
 	netgame_info *netgame = &Netgame;
 
+#ifdef PORTAL_TEST
+	if (portaltest_on())
+		return 1;
+#endif
 	memset(info,0,sizeof(char)*256);
 
 	info+=sprintf(info,"\nConnected to\n\"%s\"\n",netgame->game_name);

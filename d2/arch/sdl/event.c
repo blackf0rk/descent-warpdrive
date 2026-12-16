@@ -191,6 +191,9 @@ void event_process(void)
 
 void event_toggle_focus(int activate_focus)
 {
+#ifdef PORTAL_TEST
+	return; // it flies itself: the mouse is for whoever is using the PC, and Windows lets even a hidden game hold it
+#endif
 	if (activate_focus && GameCfg.Grabinput)
 		SDL_WM_GrabInput(SDL_GRAB_ON);
 	else

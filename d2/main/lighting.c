@@ -45,6 +45,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "bm.h"
 #include "rle.h"
 #include "wall.h"
+#include "portal.h"
 
 int	Do_dynamic_light=1;
 int use_fcd_lighting = 0;
@@ -519,6 +520,14 @@ void set_dynamic_light(void)
 		if (((obj_light_emission.r+obj_light_emission.g+obj_light_emission.b)/3) > 0)
 			apply_light(obj_light_emission, obj->segnum, objpos, n_render_vertices, render_vertices, vert_segnum_list, objnum);
 	}
+
+	for (objnum = 0; objnum < PORTAL_BOLTS; objnum++)
+		if (Portal_bolts[objnum].active) {
+			g3s_lrgb light;
+
+			portal_bolt_light(&Portal_bolts[objnum], &light);
+			apply_light(light, Portal_bolts[objnum].seg, &Portal_bolts[objnum].pos, n_render_vertices, render_vertices, vert_segnum_list, -1);
+		}
 }
 
 // ---------------------------------------------------------

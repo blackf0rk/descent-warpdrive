@@ -46,6 +46,11 @@ void portals_render(void);                      // this player's own; nobody els
 void portal_flash_at(const portal *p);          // a ship has gone through this end: everyone sees that, whoever's it is
 int  portal_clear_line(const vms_vector *eye, int seg, const vms_vector *to); // portal.c: is there no wall between?
 void portal_flashes_clear(void);
+void portal_textures_drop(void);                // they're in the level's palette, and in Descent 2 that changes
+int  portal_any_open(void);                     // portal.c: is there a pair to go through, anyone's?
+int  portal_carry(const vms_vector *from, int seg, vms_vector *to, vms_vector *way, int *to_seg);
+void portal_reach(const vms_vector *from, int seg, vms_vector *to, fix most, const object *whose);
+int  portal_within(const vms_vector *a, const vms_vector *b, fix dist);
 void portal_splash_at(const vms_vector *pos, const vms_vector *norm, int end); // a bolt has hit a wall here
 void portal_bolt_light(const portal_bolt *b, g3s_lrgb *light);
 void portal_surge(void);                        // somebody has gone through this player's pair: light it up

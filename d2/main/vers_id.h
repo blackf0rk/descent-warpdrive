@@ -22,7 +22,8 @@
 
 #define BASED_VERSION "Full Version v1.2"
 #define VERSION D2XMAJOR "." D2XMINOR "." D2XMICRO
-#define DESCENT_VERSION "D2X-Redux " RH_VERSION
+#include "../../warpdrive/version.h"
+#define DESCENT_VERSION "Descent 2 Warpdrive " WARPDRIVE_VERSION
 
 extern const char g_descent_build_datetime[21];
 

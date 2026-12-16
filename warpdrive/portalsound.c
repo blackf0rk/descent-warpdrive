@@ -2,7 +2,7 @@
  * Descent Warpdrive. What portals sound like: one fired, one landing on a wall, one that's open, and a ship going through.
  *
  * The first three are stereo and 16 bit, unlike the game's own sounds (digi_mixer.c plays those as they are), and come out
- * of the program itself, which d1/sounds is built into. Only the player whose it is hears them, as only they know where it is.
+ * of the program itself, which warpdrive/sounds is built into. Only the player whose it is hears them, as only they know where it is.
  */
 
 #ifdef _WIN32
@@ -36,6 +36,10 @@
 #include "piggy.h"
 #include "physfsx.h"
 #include "console.h"
+
+#ifdef DESCENT2
+#define digi_sample_rate GameArg.SndDigiSampleRate
+#endif
 
 static int Ids[PORTAL_SOUNDS] = { -1, -1, -1, -1 };
 
@@ -71,7 +75,7 @@ static int add_sound(int bits, int freq, int len, ubyte *data)
 	return id;
 }
 
-// The .wavs in d1/sounds, built into the program: on Windows as resources (arch/win32/d1x-rebirth.rc), elsewhere by the
+// The .wavs in warpdrive/sounds, built into the program: on Windows as resources (arch/win32/*.rc), elsewhere by the
 // assembler (PORTAL_SOUNDS_DIR is from CMakeLists.txt)
 #ifdef _WIN32
 static const ubyte *built_in(int number, int *size)
@@ -150,6 +154,16 @@ static int load_built_in(int number)
 	}
 }
 
+#ifdef DESCENT2
+// The sound of it is the teleporter's, on the way to the secret levels
+static void load_warp_sound(void)
+{
+	Ids[PORTAL_SOUND_WARP] = SOUND_SECRET_EXIT;
+#ifdef PORTAL_TEST
+	strcpy(portal_sound_from, "the game's own");
+#endif
+}
+#else
 // The sound of it is Descent 2's teleporter, on the way to its secret levels. This game has nothing like it and it isn't
 // ours to hand out, so it's read from the player's own copy of Descent 2: -d2dir, the game's folders, or the folder
 // next to Descent's where GOG puts it. Without one, it's the sound of a ship appearing.
@@ -219,6 +233,8 @@ static void load_warp_sound(void)
 		Ids[PORTAL_SOUND_WARP] = Vclip[VCLIP_PLAYER_APPEARANCE].sound_num;
 	}
 }
+
+#endif
 
 int portal_sound(int which)
 {

@@ -8,9 +8,14 @@
 // Generated from the TEXTINCLUDE 2 resource.
 //
 #include "windows.h"
-IDI_DXX_ICON            ICON                    "d2x-rebirth.ico"
+IDI_DXX_ICON            ICON                    "../../../branding/D2/icon/windows/D2-icon-blue.ico"
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "d2x-redux.exe.manifest"
+
+// Portals: fired, and landing (warpdrive/portalsound.c)
+301 RCDATA "../../../warpdrive/sounds/portal-fire.wav"
+302 RCDATA "../../../warpdrive/sounds/portal-impact.wav"
+303 RCDATA "../../../warpdrive/sounds/portal-open.wav"
 
 /////////////////////////////////////////////////////////////////////////////
 #undef APSTUDIO_READONLY_SYMBOLS
@@ -35,7 +40,7 @@ END
 2 TEXTINCLUDE
 BEGIN
     "#include ""windows.h""\r\n"
-	"IDI_DXX_ICON            ICON                    ""d2x-rebirth.ico""\r\n"
+	"IDI_DXX_ICON            ICON                    ""../../../branding/D2/icon/windows/D2-icon-blue.ico""\r\n"
     "\0"
 END
 

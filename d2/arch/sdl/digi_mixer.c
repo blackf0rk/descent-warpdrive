@@ -128,6 +128,7 @@ void mixdigi_convert_sound(int i)
 	SDL_AudioCVT cvt;
 	Uint8 *data = GameSounds[i].data;
 	Uint32 dlen = GameSounds[i].length;
+	int hifi = GameSounds[i].bits == 16; // stereo too; only portals' are (warpdrive/portalsound.c)
 	int out_freq;
 	Uint16 out_format;
 	int out_channels;
@@ -139,7 +140,7 @@ void mixdigi_convert_sound(int i)
 	if (data)
 	{
 		if (MIX_DIGI_DEBUG) con_printf(CON_DEBUG,"converting %d (%d)\n", i, dlen);
-		SDL_BuildAudioCVT(&cvt, AUDIO_U8, 1, GameArg.SndDigiSampleRate, out_format, out_channels, out_freq);
+		SDL_BuildAudioCVT(&cvt, hifi ? AUDIO_S16LSB : AUDIO_U8, hifi ? 2 : 1, hifi ? GameSounds[i].freq : GameArg.SndDigiSampleRate, out_format, out_channels, out_freq);
 
 		cvt.buf = malloc(dlen * cvt.len_mult);
 		cvt.len = dlen;

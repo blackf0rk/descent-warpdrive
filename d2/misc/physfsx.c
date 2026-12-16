@@ -139,6 +139,7 @@ void PHYSFSX_init(int argc, char *argv[])
 #if defined(__unix__)
 	else if (!GameArg.SysNoHogDir)
 		PHYSFS_addToSearchPath(SHAREPATH, 1);
+	PHYSFS_addToSearchPath(base_dir, 1); // beside the program (the AppImage), as on Windows
 #endif
 	
 	PHYSFSX_addRelToSearchPath("data", 1);	// 'Data' subdirectory
@@ -331,11 +332,17 @@ int PHYSFSX_isNewPath(const char *path)
 
 int PHYSFSX_rename(const char *oldpath, const char *newpath)
 {
-	char old[PATH_MAX], n[PATH_MAX];
+	char old[PATH_MAX], new[PATH_MAX];
 	
-	PHYSFSX_getRealPath(oldpath, old);
-	PHYSFSX_getRealPath(newpath, n);
-	return (rename(old, n) == 0);
+	const char *dir = PHYSFS_getWriteDir();
+	const char *sep = PHYSFS_getDirSeparator();
+
+	// Both in the write folder: looking the new name up could find another file of that name in -hogdir, and
+	// a pilot that's in both folders lost its settings that way
+	if (!dir || !PHYSFSX_getRealPath(oldpath, old))
+		return 0;
+	snprintf(new, sizeof(new), "%s%s%s", dir, !strcmp(dir + strlen(dir) - strlen(sep), sep) ? "" : sep, newpath);
+	return (rename(old, new) == 0);
 }
 
 // Find files at path that have an extension listed in exts

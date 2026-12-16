@@ -55,6 +55,7 @@ typedef struct Cfg
 } __pack__ Cfg;
 
 extern struct Cfg GameCfg;
+extern int NoScreenSizeYet; // the first time: nothing in descent.cfg says what size, so it takes the screen's own
 
 //#ifdef USE_SDLMIXER
 //#define EXT_MUSIC_ON (GameCfg.SndEnableRedbook || GameCfg.JukeboxOn)

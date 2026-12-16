@@ -156,6 +156,18 @@ static void dot(grs_bitmap *bm, int x, int y, int r, int g, int b)
 	bm->bm_data[y * bm->bm_rowsize + x] = gr_find_closest_color(CLAMPC(r), CLAMPC(g), CLAMPC(b));
 }
 
+void portal_textures_drop(void)
+{
+	int i;
+
+	for (i = 0; i < N_TEX; i++)
+		if (Tex[i])
+		{
+			gr_free_bitmap(Tex[i]);
+			Tex[i] = NULL;
+		}
+}
+
 static void make_textures(void)
 {
 	int x, y;
@@ -908,13 +920,22 @@ static double now_ms(void)
 }
 #endif
 
+// What was in sight, which homing missiles go by
+#ifdef DESCENT2
+#define OWN_VIEW 1 // the small views too: behind the ship, or from a missile
+typedef window_rendered_data seen_list;
+#else
+#define OWN_VIEW (Viewer == ConsoleObject)
+typedef struct seen_list { int n; short list[MAX_RENDERED_OBJECTS]; } seen_list;
+#endif
+
 void portals_render(void)
 {
 	portal_view v;
 	object *viewer = Viewer;
 	vms_vector eye = Viewer_eye;
-	int e, any = 0, flashing = 0, depth_buffer = 1, rendered = Num_rendered_objects, demo = Newdemo_state, stencil = 0;
-	short list[MAX_RENDERED_OBJECTS];
+	int e, any = 0, flashing = 0, depth_buffer = 1, demo = Newdemo_state, stencil = 0;
+	static seen_list seen;
 	static GLfloat base[16];
 
 	for (e = 0; e < MAX_FLASHES; e++)
@@ -923,7 +944,7 @@ void portals_render(void)
 		flashing |= Portal_bolts[e].active;
 	for (e = 0; e < MAX_SPLASHES; e++)
 		flashing |= Splashes[e].on;
-	for (e = 0; e < PORTAL_ENDS && Newdemo_state != ND_STATE_PLAYBACK && !is_observer() && Viewer == ConsoleObject; e++)
+	for (e = 0; e < PORTAL_ENDS && Newdemo_state != ND_STATE_PLAYBACK && !is_observer() && OWN_VIEW; e++)
 	{
 		const portal *p = portal_get(Player_num, e);
 
@@ -966,7 +987,12 @@ void portals_render(void)
 #endif
 
 	// What homing missiles can see is what the player can see, not what's through a portal; and a demo records one view
-	memcpy(list, Ordered_rendered_object_list, sizeof(list));
+#ifdef DESCENT2
+	seen = Window_rendered_data[0];
+#else
+	seen.n = Num_rendered_objects;
+	memcpy(seen.list, Ordered_rendered_object_list, sizeof(seen.list));
+#endif
 	if (Newdemo_state == ND_STATE_RECORDING)
 		Newdemo_state = ND_STATE_NORMAL;
 
@@ -989,8 +1015,12 @@ void portals_render(void)
 	draw_bolts(&v, depth_buffer, Viewer->segnum);
 
 	Newdemo_state = demo;
-	memcpy(Ordered_rendered_object_list, list, sizeof(list));
-	Num_rendered_objects = rendered;
+#ifdef DESCENT2
+	Window_rendered_data[0] = seen;
+#else
+	memcpy(Ordered_rendered_object_list, seen.list, sizeof(seen.list));
+	Num_rendered_objects = seen.n;
+#endif
 	Viewer = viewer;
 	Viewer_eye = eye;
 #ifdef OGL

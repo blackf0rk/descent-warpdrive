@@ -27,6 +27,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "bm.h"
 #include "texmap.h"
 #include "render.h"
+#include "portal.h"
 #include "game.h"
 #include "object.h"
 #include "laser.h"
@@ -973,6 +974,17 @@ rect render_windows[MAX_RENDER_SEGS];
 
 short render_obj_list[MAX_RENDER_SEGS+N_EXTRA_OBJ_LISTS][OBJS_PER_SEG];
 
+int Extra_view=0;			//drawing what's through a portal, after the player's own view
+static const int *Extra_segs;
+static int N_extra_segs;
+static rect Extra_window;
+
+//is this segment in the view that was drawn last?
+int render_seg_listed(int segnum)
+{
+	return render_pos[segnum] != -1;
+}
+
 //for objects
 
 
@@ -1676,6 +1688,7 @@ void render_frame(fix eye_offset, int window_num)
 	#endif
 
 	render_mine(start_seg_num, eye_offset, window_num);
+	portals_render();
 
 	g3_end_frame();
 
@@ -1715,6 +1728,15 @@ void build_segment_list(int start_seg_num, int window_num)
 
 	lcnt = scnt = 0;
 
+	if (Extra_view) {		//seen through a portal: from every segment it's in, and only as much as shows through it
+		for (lcnt=0;lcnt<N_extra_segs;lcnt++) {
+			Render_list[lcnt] = Extra_segs[lcnt]; visited[Extra_segs[lcnt]]=1;
+			Seg_depth[lcnt] = 0;
+			render_pos[Extra_segs[lcnt]] = lcnt;
+			render_windows[lcnt] = Extra_window;
+		}
+		ecnt = lcnt;
+	} else {
 	Render_list[lcnt] = start_seg_num; visited[start_seg_num]=1;
 	Seg_depth[lcnt] = 0;
 	lcnt++;
@@ -1724,6 +1746,7 @@ void build_segment_list(int start_seg_num, int window_num)
 	render_windows[0].left=render_windows[0].top=0;
 	render_windows[0].right=grd_curcanv->cv_bitmap.bm_w-1;
 	render_windows[0].bot=grd_curcanv->cv_bitmap.bm_h-1;
+	}
 
 	//breadth-first renderer
 
@@ -2251,3 +2274,17 @@ int find_seg_side_face(short x,short y,int *seg,int *side,int *face,int *poly)
 }
 
 #endif
+//draw the mine again, from an eye outside it looking in through these segments. the g3 view and Viewer are set already
+void render_extra_view(const vms_vector *eye, const int *segs, int n_segs, int left, int top, int right, int bot)
+{
+	Viewer_eye = *eye;
+	Extra_segs = segs;
+	N_extra_segs = n_segs;
+	Extra_window.left = left;
+	Extra_window.top = top;
+	Extra_window.right = right;
+	Extra_window.bot = bot;
+	Extra_view = 1;
+	render_mine(segs[0], 0, 0);
+	Extra_view = 0;
+}

@@ -131,7 +131,7 @@ void mixdigi_convert_sound(int i)
 	Uint8 *data = GameSounds[i].data;
 	Uint32 dlen = GameSounds[i].length;
 	int freq = GameSounds[i].freq;
-	int hifi = GameSounds[i].bits == 16; // stereo too; only portals' are (main/portalsound.c)
+	int hifi = GameSounds[i].bits == 16; // stereo too; only portals' are (warpdrive/portalsound.c)
 
 	if (SoundChunks[i].abuf) return; //proceed only if not converted yet
 

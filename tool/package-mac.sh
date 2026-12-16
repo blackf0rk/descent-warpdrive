@@ -13,7 +13,7 @@ export PKG_CONFIG_LIBDIR=$libs/lib/pkgconfig
 cmake -S "$root/d1" -B "$out/d1" -DCMAKE_BUILD_TYPE=RelWithDebInfo -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0 \
     "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" "-DCMAKE_PREFIX_PATH=$libs" "-DCMAKE_IGNORE_PREFIX_PATH=/opt/homebrew;/usr/local"
 cmake --build "$out/d1" -j"$(sysctl -n hw.ncpu)"
-version=$(sed -n 's/.*WARPDRIVE_VERSION "\(.*\)".*/\1/p' "$root/d1/main/vers_id.h" | tr -d '\r')
+version=$(sed -n 's/.*WARPDRIVE_VERSION "\(.*\)".*/\1/p' "$root/warpdrive/version.h" | tr -d '\r')
 exe=$out/d1/main/d1x-redux
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/licenses" "$app/Contents/libs"

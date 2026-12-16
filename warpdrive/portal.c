@@ -93,6 +93,7 @@ void portals_new_level(void)
 	memset(Portal_bolts, 0, sizeof(Portal_bolts));
 	Portal_warps = 0;
 	portal_flashes_clear();
+	portal_textures_drop();
 	portal_sounds_load();
 }
 
@@ -111,6 +112,9 @@ void portals_drop_own(void)
 // ---------------------------------------------------------------------------------------------------------------------
 // Placing them
 
+static int Trace_flags, Trace_for = -1; // only portal_reach changes these
+static int Passed_through;             // how many portals the last go() did
+
 static int trace(const vms_vector *from, int seg, const vms_vector *to, fvi_info *hit)
 {
 	fvi_query fq;
@@ -119,9 +123,9 @@ static int trace(const vms_vector *from, int seg, const vms_vector *to, fvi_info
 	fq.startseg = seg;
 	fq.p1 = to;
 	fq.rad = 0;
-	fq.thisobjnum = ConsoleObject - Objects;
+	fq.thisobjnum = Trace_for >= 0 ? Trace_for : ConsoleObject - Objects;
 	fq.ignore_obj_list = NULL;
-	fq.flags = 0;
+	fq.flags = Trace_flags;
 	return find_vector_intersection(&fq, hit);
 }
 
@@ -135,7 +139,13 @@ int portal_clear_line(const vms_vector *eye, int seg, const vms_vector *to)
 // Solid rock: not a door, a grate, the way out or anything else that does something
 static int solid_side(int seg, int side)
 {
-	return Segments[seg].children[side] == -1 && Segments[seg].sides[side].wall_num == -1;
+	if (Segments[seg].children[side] != -1 || Segments[seg].sides[side].wall_num != -1)
+		return 0;
+#ifdef DESCENT2
+	if (TmapInfo[Segments[seg].sides[side].tmap_num].flags & TMI_FORCE_FIELD) // everything's thrown back off those
+		return 0;
+#endif
+	return 1;
 }
 
 // Is there flat, solid wall behind the whole of a portal here, and room for a ship in front of it?
@@ -196,16 +206,18 @@ static int portal_overlaps(const vms_vector *c, const vms_matrix *m, int end)
 // at a wall. Everything's moved along with it: up is a direction that goes with it.
 static int go(vms_vector *pos, int *seg, vms_vector *dir, vms_vector *up, fix *left, fvi_info *hit)
 {
-	int tries, p, e;
+	int tries, p, e, fate;
 
+	Passed_through = 0;
 	for (tries = 0; tries < 8; tries++)
 	{
-		vms_vector to, side, v;
+		vms_vector to, side, v, way;
 		fix off;
 		int through = 0;
 
 		vm_vec_scale_add(&to, pos, dir, *left);
-		if (trace(pos, *seg, &to, hit) != HIT_WALL)
+		fate = trace(pos, *seg, &to, hit);
+		if (fate != HIT_WALL && fate != HIT_OBJECT)
 		{
 			*pos = to;
 			*left = 0;
@@ -215,6 +227,8 @@ static int go(vms_vector *pos, int *seg, vms_vector *dir, vms_vector *up, fix *l
 		}
 		*left = max(*left - vm_vec_dist(pos, &hit->hit_pnt), 0);
 		*pos = hit->hit_pnt;
+		if (fate == HIT_OBJECT)
+			return 1;
 		for (p = 0; p < MAX_PLAYERS && !through; p++)
 			for (e = 0; e < PORTAL_ENDS && !through; e++)
 			{
@@ -229,7 +243,17 @@ static int go(vms_vector *pos, int *seg, vms_vector *dir, vms_vector *up, fix *l
 				if (abs(off) > F1_0 || vm_vec_mag(&side) > OPENING)
 					continue;
 				portal_map_dir(&v, &side, in, out);
-				vm_vec_scale_add(&to, &out->pos, &out->orient.fvec, F1_0*6/10);
+				portal_map_dir(&way, dir, in, out);
+				// Clear of the wall there: along its way, which counts, unless that's nearly along the wall
+				off = vm_vec_dot(&way, (vms_vector *)&out->orient.fvec);
+				if (off > F1_0/4)
+				{
+					off = min(fixdiv(F1_0*6/10, off), *left);
+					vm_vec_scale_add(&to, &out->pos, &way, off);
+					*left -= off;
+				}
+				else
+					vm_vec_scale_add(&to, &out->pos, &out->orient.fvec, F1_0*6/10);
 				vm_vec_add2(&to, &v);
 				if ((*seg = find_point_seg(&to, out->seg)) == -1)
 				{
@@ -237,11 +261,11 @@ static int go(vms_vector *pos, int *seg, vms_vector *dir, vms_vector *up, fix *l
 					return 1;
 				}
 				*pos = to;
-				v = *dir;
-				portal_map_dir(dir, &v, in, out);
+				*dir = way;
 				v = *up;
 				portal_map_dir(up, &v, in, out);
 				through = 1;
+				Passed_through++;
 			}
 		if (!through)
 			return 1;
@@ -457,7 +481,7 @@ void portal_map_dir(vms_vector *out, const vms_vector *in, const portal *from, c
 // every shot itself, and knows where everyone's portals are, so there's nothing to tell.
 
 #define CROSSING   (F1_0*3/4)   // how near the wall a ship's middle gets: some walls bulge a little
-#define BULGE      (F1_0*3/4)   // and so it can touch one this much sooner than it would a flat one
+#define BULGE      (F1_0*3/2)   // and so it can touch one this much sooner than it would a flat one
 #define MOUTH      (F1_0*11/2)  // how far off the portal's middle it can be going in
 #define THROAT     (F1_0*22/5)  // and when it crosses
 
@@ -548,7 +572,10 @@ int portal_before_move(object *obj, const vms_vector *move, vms_vector *to, fix 
 	if (!find_mouth(obj, move, &m))
 		return 0;
 	after = m.off + vm_vec_dot(move, &m.in->orient.fvec);
-	*rad = min(*rad, max(min(m.off, after) - F1_0*3/5, 0));
+	after = min(m.off, after) - F1_0*3/5;
+	// One headed in doesn't brush against walls beside it that lean over it a little, and get thrown off its way
+	*rad = min(*rad, max(m.aimed && obj->type == OBJ_PLAYER ? after * 4 / 5 : after, 0));
+	after = m.off + vm_vec_dot(move, &m.in->orient.fvec);
 	if (after > CROSSING || after >= m.off)
 		return 0;
 	vm_vec_scale_add(to, &obj->pos, move, m.off <= CROSSING ? 0 : fixdiv(m.off - CROSSING, m.off - after));
@@ -782,6 +809,80 @@ int portal_sees(const vms_vector *from, int seg, const object *target, vms_vecto
 			*where = there;
 		}
 	return seen;
+}
+
+int portal_any_open(void)
+{
+	int p;
+
+	for (p = 0; p < MAX_PLAYERS; p++)
+		if (Portals[p][0].active && Portals[p][1].active)
+			return 1;
+	return 0;
+}
+
+// Descent 2's omega cannon doesn't fire anything: it lays a bolt along a straight line, all at once. These three bend it.
+
+// A point that looks to be straight ahead from here: if there's a portal on the way to it, where it really is, beyond the
+// other end. way is turned along with it. 0 if there's none.
+int portal_carry(const vms_vector *from, int seg, vms_vector *to, vms_vector *way, int *to_seg)
+{
+	vms_vector pos = *from, dir, turned = *way;
+	fvi_info hit;
+	fix left;
+
+	if (seg == -1 || !portal_any_open())
+		return 0;
+	vm_vec_sub(&dir, to, from);
+	left = vm_vec_normalize(&dir);
+	if (left <= 0)
+		return 0;
+	go(&pos, &seg, &dir, &turned, &left, &hit);
+	if (!Passed_through)
+		return 0;
+	*to = pos;
+	*way = turned;
+	*to_seg = find_point_seg(&pos, seg);
+	return 1;
+}
+
+#ifdef DESCENT2
+// The line to here ends at a wall. If that's a portal, move the end on to what stops it beyond there, as it looks from here
+void portal_reach(const vms_vector *from, int seg, vms_vector *to, fix most, const object *whose)
+{
+	vms_vector pos = *from, dir, ahead, up = whose->orient.uvec;
+	fix left = most;
+	fvi_info hit;
+
+	if (seg == -1 || !portal_any_open())
+		return;
+	vm_vec_sub(&dir, to, from);
+	if (vm_vec_normalize(&dir) <= 0)
+		return;
+	ahead = dir;
+	Trace_flags = FQ_CHECK_OBJS | FQ_IGNORE_POWERUPS;
+	Trace_for = whose - Objects;
+	go(&pos, &seg, &dir, &up, &left, &hit);
+	Trace_flags = 0;
+	Trace_for = -1;
+	if (Passed_through)
+		vm_vec_scale_add(to, from, &ahead, most - left);
+}
+#endif
+
+// Are these no further apart than this, straight or through a portal?
+int portal_within(const vms_vector *a, const vms_vector *b, fix dist)
+{
+	int p, e;
+
+	if (vm_vec_dist((vms_vector *)a, (vms_vector *)b) <= dist)
+		return 1;
+	for (p = 0; p < MAX_PLAYERS; p++)
+		for (e = 0; e < PORTAL_ENDS; e++)
+			if (Portals[p][e].active && Portals[p][!e].active &&
+				vm_vec_dist((vms_vector *)a, &Portals[p][e].pos) + vm_vec_dist(&Portals[p][!e].pos, (vms_vector *)b) <= dist + PORTAL_RADIUS*2)
+				return 1;
+	return 0;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

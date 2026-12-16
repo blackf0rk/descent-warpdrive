@@ -50,6 +50,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "physics.h"
 #include "multi.h"
 #include "playsave.h"
+#include "portal.h"
 #include "hudmsg.h"
 
 #define NEWHOMER
@@ -321,7 +322,7 @@ int omega_cleanup(object *weapon)
 		return 0;
 
 	if (Objects[parent_num].signature == parent_sig)
-		if (vm_vec_dist(&weapon->pos, &Objects[parent_num].pos) > MAX_OMEGA_DIST)
+		if (!portal_within(&Objects[parent_num].pos, &weapon->pos, MAX_OMEGA_DIST))
 		{
 			obj_delete(weapon-Objects);
 			return 1;
@@ -341,10 +342,27 @@ int ok_to_do_omega_damage(object *weapon)
 		return 1;
 
 	if (Objects[parent_num].signature == parent_sig)
-		if (vm_vec_dist(&Objects[parent_num].pos, &weapon->pos) > MAX_OMEGA_DIST)
+		if (!portal_within(&Objects[parent_num].pos, &weapon->pos, MAX_OMEGA_DIST))
 			return 0;
 
 	return 1;
+}
+
+// Where this object looks to be from here: where it is, or in a portal it's in sight through
+static void seen_at(vms_vector *from, int segnum, int objnum, vms_vector *where)
+{
+	fvi_query fq;
+	fvi_info hit;
+
+	fq.p0 = from;
+	fq.startseg = segnum;
+	fq.p1 = &Objects[objnum].pos;
+	fq.rad = 0x10;
+	fq.thisobjnum = -1;
+	fq.ignore_obj_list = NULL;
+	fq.flags = FQ_TRANSWALL;
+	if (segnum == -1 || find_vector_intersection(&fq, &hit) == HIT_NONE || !portal_sees(from, segnum, &Objects[objnum], where))
+		*where = Objects[objnum].pos;
 }
 
 // ---------------------------------------------------------------------------------
@@ -404,6 +422,7 @@ void create_omega_blobs(int firing_segnum, vms_vector *firing_pos, vms_vector *g
 	for (i=0; i<num_omega_blobs; i++) {
 		vms_vector	temp_pos = ZERO_VECTOR;
 		int		blob_objnum = -1, segnum = -1;
+		vms_vector	way;
 
 		//	This will put the last blob right at the destination object, causing damage.
 		if (i == num_omega_blobs-1)
@@ -419,7 +438,10 @@ void create_omega_blobs(int firing_segnum, vms_vector *firing_pos, vms_vector *g
 
 		vm_vec_scale_add(&temp_pos, &blob_pos, &perturb_vec, perturb_array[i]);
 
-		segnum = find_point_seg(&temp_pos, last_segnum);
+		// goal_pos is where it looks to be from the gun. Past a portal, what's there is at the other end
+		way = vec_to_goal;
+		if (!portal_carry(firing_pos, firing_segnum, &temp_pos, &way, &segnum))
+			segnum = find_point_seg(&temp_pos, last_segnum);
 		if (segnum != -1) {
 			object *objp;
 
@@ -433,7 +455,7 @@ void create_omega_blobs(int firing_segnum, vms_vector *firing_pos, vms_vector *g
 			objp = &Objects[blob_objnum];
 
 			objp->lifeleft = OMEGA_BASE_TIME+(d_rand()/8); // add little randomness so the lighting effect becomes a little more interesting
-			objp->mtype.phys_info.velocity = vec_to_goal;
+			objp->mtype.phys_info.velocity = way;
 
 			//	Only make the last one move fast, else multiple blobs might collide with target.
 			vm_vec_scale(&objp->mtype.phys_info.velocity, F1_0*4);
@@ -524,6 +546,7 @@ void do_omega_stuff(object *parent_objp, vms_vector *firing_pos, object *weapon_
 	vms_vector	goal_pos;
 	int			pnum = parent_objp->id;
 	fix fire_frame_overhead = 0;
+	vms_vector	aim;
 
 	if (pnum == Player_num) {
 		//	If charge >= min, or (some charge and zero energy), allow to fire.
@@ -563,6 +586,7 @@ void do_omega_stuff(object *parent_objp, vms_vector *firing_pos, object *weapon_
 	// -- }
 
 	//	Delete the original object.  Its only purpose in life was to determine which object to home in on.
+	aim = weapon_objp->orient.fvec; // the ship's, or as that comes out of a portal its nose is in
 	obj_delete(weapon_objp-Objects);
 
 	//	If couldn't lock on anything, fire straight ahead.
@@ -573,7 +597,7 @@ void do_omega_stuff(object *parent_objp, vms_vector *firing_pos, object *weapon_
 		vms_vector	perturb_vec, perturbed_fvec;
 
 		make_random_vector(&perturb_vec);
-		vm_vec_scale_add(&perturbed_fvec, &parent_objp->orient.fvec, &perturb_vec, F1_0/16);
+		vm_vec_scale_add(&perturbed_fvec, &aim, &perturb_vec, F1_0/16);
 
 		vm_vec_scale_add(&goal_pos, firing_pos, &perturbed_fvec, MAX_OMEGA_DIST);
 		fq.startseg = firing_segnum;
@@ -592,8 +616,10 @@ void do_omega_stuff(object *parent_objp, vms_vector *firing_pos, object *weapon_
 			Assert(hit_data.hit_seg != -1);		//	How can this be?  We went from inside the mine to outside without hitting anything?
 			goal_pos = hit_data.hit_pnt;
 		}
+		if (fate == HIT_WALL)
+			portal_reach(firing_pos, firing_segnum, &goal_pos, MAX_OMEGA_DIST, parent_objp); // on through a portal there
 	} else
-		goal_pos = Objects[lock_objnum].pos;
+		seen_at(firing_pos, firing_segnum, lock_objnum, &goal_pos);
 
 	//	This is where we create a pile of omega blobs!
 	create_omega_blobs(firing_segnum, firing_pos, &goal_pos, parent_objp);
@@ -897,6 +923,9 @@ int object_to_object_visibility(object *obj1, object *obj2, int trans_type)
 	return 0;
 }
 
+// Where what's being tracked is, or seems to be through a portal: as of the last that was found trackable
+static vms_vector Track_pos;
+
 fix	Min_trackable_dot = 3*(F1_0 - MIN_TRACKABLE_DOT)/4 + MIN_TRACKABLE_DOT; //MIN_TRACKABLE_DOT;
 
 //	-----------------------------------------------------------------------------------------------------------
@@ -942,10 +971,27 @@ int object_is_trackable(int track_goal, object *tracker, fix *dot)
 		int	rval;
 		//	dot is in legal range, now see if object is visible
 		rval =  object_to_object_visibility(tracker, objp, FQ_TRANSWALL);
-		return rval;
-	} else {
-		return 0;
+		if (rval) {
+			Track_pos = objp->pos;
+			return rval;
+		}
 	}
+
+	// Through a portal, then?
+	if (portal_sees(&tracker->pos, tracker->segnum, objp, &vector_to_goal)) {
+		vms_vector where = vector_to_goal;
+		fix dot_there;
+
+		vm_vec_sub2(&vector_to_goal, &tracker->pos);
+		vm_vec_normalize(&vector_to_goal);
+		dot_there = vm_vec_dot(&vector_to_goal, &tracker->orient.fvec);
+		if (dot_there >= Min_trackable_dot) {
+			*dot = dot_there;
+			Track_pos = where;
+			return 1;
+		}
+	}
+	return 0;
 }
 
 //	--------------------------------------------------------------------------------------------
@@ -1072,6 +1118,10 @@ int find_homing_object(vms_vector *curpos, object *tracker)
 		}
 	}
 
+	//	That's what's in sight straight ahead: there may be something in a portal
+	if (best_objnum == -1 && portal_any_open())
+		return call_find_homing_object_complete(tracker, curpos);
+
 	return best_objnum;
 }
 
@@ -1160,11 +1210,26 @@ int find_homing_object_complete(vms_vector *curpos, object *tracker, int track_o
 					if (object_to_object_visibility(tracker, &Objects[objnum], FQ_TRANSWALL)) {
 						max_dot = dot;
 						best_objnum = objnum;
+						Track_pos = curobjp->pos;
 					}
 				}
 			}
 		}
 
+		// Or is it in sight through a portal?
+		if (!is_proximity && portal_sees(curpos, tracker->segnum, curobjp, &vec_to_curobj)) {
+			vms_vector where = vec_to_curobj;
+
+			vm_vec_sub2(&vec_to_curobj, curpos);
+			dist = vm_vec_mag(&vec_to_curobj);
+			vm_vec_normalize(&vec_to_curobj);
+			dot = vm_vec_dot(&vec_to_curobj, &tracker->orient.fvec);
+			if (dist < max_trackable_dist && dot > min_trackable_dot && dot > max_dot) {
+				max_dot = dot;
+				best_objnum = objnum;
+				Track_pos = where;
+			}
+		}
 	}
 
 	return best_objnum;
@@ -1300,10 +1365,6 @@ void Laser_player_fire_spread_delay(object *obj, int laser_type, int gun_num, fi
 	if ( vm_vec_dist_quick(&LaserPos, &obj->pos) > 0x50000 )
 		return;
 
-	if (Fate==HIT_WALL) {
-		return;
-	}
-
 	if (Fate==HIT_OBJECT) {
 //		if ( Objects[hit_data.hit_object].type == OBJ_ROBOT )
 //			Objects[hit_data.hit_object].flags |= OF_SHOULD_BE_DEAD;
@@ -1319,6 +1380,10 @@ void Laser_player_fire_spread_delay(object *obj, int laser_type, int gun_num, fi
 		vm_vec_scale_add2(&LaserDir, &obj->orient.rvec, spreadr);
 		vm_vec_scale_add2(&LaserDir, &obj->orient.uvec, spreadu);
 	}
+
+	// Into a wall, unless there's a portal there
+	if (Fate==HIT_WALL && !portal_gun(obj, &LaserPos, &LaserDir, &LaserSeg))
+		return;
 
 	objnum = Laser_create_new( &LaserDir, &LaserPos, LaserSeg, obj-Objects, laser_type, make_sound );
 
@@ -1513,7 +1578,7 @@ void Laser_do_weapon_sequence(object *obj, int doHomerFrame, fix idealHomerFrame
 				if (track_goal == Players[Player_num].objnum) {
 					fix	dist_to_player;
 
-					dist_to_player = vm_vec_dist_quick(&obj->pos, &Objects[track_goal].pos);
+					dist_to_player = vm_vec_dist_quick(&obj->pos, &Track_pos);
 					if ((dist_to_player < Players[Player_num].homing_object_dist) || (Players[Player_num].homing_object_dist < 0))
 					{
 						Players[Player_num].homing_object_dist = dist_to_player;
@@ -1527,7 +1592,7 @@ void Laser_do_weapon_sequence(object *obj, int doHomerFrame, fix idealHomerFrame
             // CED -- Slow guidance to idealHomerFPS
 			if (track_goal != -1 && doHomerFrame) {
 #ifdef NEWHOMER
-				vm_vec_sub(&vector_to_object, &Objects[track_goal].pos, &obj->pos);
+				vm_vec_sub(&vector_to_object, &Track_pos, &obj->pos);
 
 				vm_vec_normalize_quick(&vector_to_object);
 				temp_vec = obj->mtype.phys_info.velocity;
@@ -1571,7 +1636,7 @@ void Laser_do_weapon_sequence(object *obj, int doHomerFrame, fix idealHomerFrame
 				if (Weapon_info[obj->id].render_type == WEAPON_RENDER_POLYMODEL)
 					homing_missile_turn_towards_velocity(obj, &temp_vec);		//	temp_vec is normalized velocity.
 #else // OLD - ORIGINAL - MISSILE TRACKING CODE
-				vm_vec_sub(&vector_to_object, &Objects[track_goal].pos, &obj->pos);
+				vm_vec_sub(&vector_to_object, &Track_pos, &obj->pos);
 
 				vm_vec_normalize_quick(&vector_to_object);
 				temp_vec = obj->mtype.phys_info.velocity;
@@ -1980,7 +2045,10 @@ int create_homing_missile(object *objp, int goal_obj, int objtype, int make_soun
 	if (goal_obj == -1) {
 		make_random_vector(&vector_to_goal);
 	} else {
-		vm_vec_normalized_dir_quick(&vector_to_goal, &Objects[goal_obj].pos, &objp->pos);
+		vms_vector where;
+
+		seen_at(&objp->pos, objp->segnum, goal_obj, &where);
+		vm_vec_normalized_dir_quick(&vector_to_goal, &where, &objp->pos);
 		make_random_vector(&random_vector);
 		vm_vec_scale_add2(&vector_to_goal, &random_vector, F1_0/4);
 		vm_vec_normalize_quick(&vector_to_goal);
@@ -2066,11 +2134,14 @@ void create_smart_children(object *objp, int num_smart_children)
 							continue;
 				}
 
-				dist = vm_vec_dist_quick(&objp->pos, &curobjp->pos);
-				if (dist < MAX_SMART_DISTANCE) {
+				{
 					int oovis;
+					vms_vector where;
 
-					oovis = object_to_object_visibility(objp, curobjp, FQ_TRANSWALL);
+					dist = vm_vec_dist_quick(&objp->pos, &curobjp->pos);
+					oovis = dist < MAX_SMART_DISTANCE && object_to_object_visibility(objp, curobjp, FQ_TRANSWALL);
+					if (!oovis && portal_sees(&objp->pos, objp->segnum, curobjp, &where)) // through a portal
+						oovis = vm_vec_dist_quick(&objp->pos, &where) < MAX_SMART_DISTANCE;
 
 					if (oovis) { //object_to_object_visibility(objp, curobjp, FQ_TRANSWALL)) {
 						objlist[numobjs] = objnum;

@@ -45,6 +45,8 @@ char copyright[] = "DESCENT II  COPYRIGHT (C) 1994-1996 PARALLAX SOFTWARE CORPOR
 #include "3d.h"
 #include "bm.h"
 #include "inferno.h"
+#include "finddescent.h"
+#include "portal.h"
 #include "dxxerror.h"
 #include "game.h"
 #include "segment.h"		//for Side_to_verts
@@ -110,6 +112,7 @@ void print_commandline_help()
 	printf( "  -nohogdir                     don't try to use shared data directory\n");
 	printf( "  -use_players_dir              put player files and saved games in Players subdirectory\n");
 	printf( "  -lowmem                       Lowers animation detail for better performance with\n\t\t\t\tlow memory\n");
+	printf( "  -host <s>                     Host a game on mission <s> straight away (with -pilot)\n");
 	printf( "  -pilot <s>                    Select pilot <s> automatically\n");
 	printf( "  -autodemo                     Start in demo mode\n");
 	printf( "  -window                       Run the game in a window\n");
@@ -341,6 +344,9 @@ int main(int argc, char *argv[])
 	if (!PHYSFSX_checkSupportedArchiveTypes())
 		return(0);
 
+	if (!find_descent())
+		return(0);
+
 	if (! PHYSFSX_contfile_init("descent2.hog", 1) &&
 		! PHYSFSX_contfile_init("d2demo.hog", 1)) {
 		char path[PATH_MAX];
@@ -359,6 +365,7 @@ int main(int argc, char *argv[])
 #elif defined(__unix__)
 #define DXX_HOGFILE_PROGRAM_DATA_DIRECTORY	\
 			      "\t%s\n"	\
+			      "\tBeside the game itself\n"	\
 			      "\t" SHAREPATH "\n"
 #else // Windows
 #define DXX_HOGFILE_PROGRAM_DATA_DIRECTORY	\
@@ -487,7 +494,15 @@ int main(int argc, char *argv[])
 #endif
 	{
 		Game_mode = GM_GAME_OVER;
+#ifdef PORTAL_TEST
+		portaltest_pilot();
+#endif
 		DoMenu();
+#ifdef PORTAL_TEST
+		portaltest_start();
+#endif
+		if (GameArg.MplHost)
+			net_udp_host_now(GameArg.MplHost);
 	}
 
 	setjmp(LeaveEvents);

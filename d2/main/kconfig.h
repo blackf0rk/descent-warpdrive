@@ -39,6 +39,7 @@ typedef struct _control_info {
 	ubyte fire_primary_state, fire_primary_count, fire_secondary_state, fire_secondary_count, fire_flare_count, drop_bomb_count, toggle_bomb_count;
 	ubyte automap_state, automap_count;
 	ubyte cycle_primary_count, cycle_secondary_count, select_weapon_count;
+	ubyte portal_blue_count, portal_orange_count;
 	ubyte afterburner_state, headlight_count, energy_to_shield_state;
 	fix joy_axis[JOY_MAX_AXES], raw_joy_axis[JOY_MAX_AXES], mouse_axis[3], raw_mouse_axis[3];
 } control_info;
@@ -47,11 +48,11 @@ typedef struct _control_info {
 #define CONTROL_USING_MOUSE		2
 #define MOUSEFS_DELTA_RANGE 512
 #define NUM_D2X_CONTROLS    30
-#define MAX_D2X_CONTROLS    30
-#define NUM_KEY_CONTROLS    57
-#define NUM_JOYSTICK_CONTROLS  56
-#define NUM_MOUSE_CONTROLS  30
-#define MAX_CONTROLS        60		// there are actually 48, so this leaves room for more
+#define MAX_D2X_CONTROLS    42 // the ten weapons, then the portals (Portal_slots in kconfig.c)
+#define NUM_KEY_CONTROLS    61
+#define NUM_JOYSTICK_CONTROLS  60
+#define NUM_MOUSE_CONTROLS  32
+#define MAX_CONTROLS        60 // in the pilot's file
 
 extern control_info Controls;
 extern void kconfig_read_controls(d_event *event, int automap_flag);

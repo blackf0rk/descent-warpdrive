@@ -516,6 +516,35 @@ void digi_kill_sound_linked_to_segment( int segnum, int sidenum, int soundnum )
 	}
 }
 
+static int find_linked_sound( int signature )
+{
+	int i;
+
+	for (i=0; i<MAX_SOUND_OBJECTS; i++ )
+		if ( (SoundObjects[i].flags & SOF_USED) && SoundObjects[i].signature == signature )
+			return i;
+	return -1;
+}
+
+int digi_has_linked_sound( int signature )
+{
+	return find_linked_sound( signature ) != -1;
+}
+
+void digi_kill_linked_sound( int signature )
+{
+	int i = find_linked_sound( signature );
+
+	if ( i == -1 )
+		return;
+	if ( SoundObjects[i].channel > -1 )	{
+		digi_stop_sound( SoundObjects[i].channel );
+		N_active_sound_objects--;
+	}
+	SoundObjects[i].channel = -1;
+	SoundObjects[i].flags = 0;
+}
+
 void digi_kill_sound_linked_to_object( int objnum )
 {
 

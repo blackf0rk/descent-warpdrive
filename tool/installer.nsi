@@ -1,6 +1,6 @@
 ; The Windows installer. It asks nothing: it puts the game in the player's own folder (so no administrator prompt) and
 ; ends on one page that offers to play and to put a shortcut on the desktop. The game finds their Descent by itself
-; (d1/main/finddescent.c). tool/package-installer.sh runs this.
+; (warpdrive/finddescent.c). tool/package-installer.sh runs this.
 Unicode true
 !include MUI2.nsh
 

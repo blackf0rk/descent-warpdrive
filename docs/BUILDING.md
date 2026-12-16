@@ -15,10 +15,13 @@ With the Visual Studio 2022 build tools, their vcpkg and PowerShell 7:
     pwsh tool/test.ps1 -Pics     # pictures for the readme; -Film for the moving one
     pwsh tool/test.ps1 -Quick    # two games, straight to one shooting the other through a portal
 
+For Descent 2, add `-D2` to `build.ps1` and `test.ps1`; it all goes in `build\d2`.
+
 Tests run on a hidden desktop and leave the mouse, keyboard and focus alone.
 
-In `d1/main`: `portal.c` is where they go and flying through, `portaldraw.c` how they look, `portalsound.c` how they sound
-and `portaltest.c` the test. The fire, impact and open portal sounds are in `d1/sounds` and built into the program.
+The portals are in `warpdrive`, which both games are built with: `portal.c` is where they go and flying through,
+`portaldraw.c` how they look, `portalsound.c` how they sound and `portaltest.c` the test. The fire, impact and open portal
+sounds are in `warpdrive/sounds` and built into the program. The version is in `warpdrive/version.h`.
 
 `-pilot <name> -host <mission>` goes straight into a game of your own on that mission (anarchy, level 1, the usual settings); others can join as it goes.
 
@@ -35,7 +38,7 @@ The logos and icons are in `branding`.
 
 ## Other ways
 
-These are DXX-Redux's own instructions. The portals are only in `d1`.
+These are DXX-Redux's own instructions.
 
 ### Visual Studio
 

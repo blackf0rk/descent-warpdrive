@@ -16,6 +16,7 @@ option(IPV6 "Enable IPv6 compability [default: OFF]" OFF)
 option(UDP "Enable UDP support [default: ON]" ON)
 option(TRACKER "Enable Tracker support (requires UDP) [default: ON]" ON)
 option(PNG "Build with PNG support for screenshots and textures [default: ON]" ON)
+option(PORTAL_TEST "Add -portal_test, which flies through portals by itself [default: OFF]" OFF)
 option(OPENGLMERGE "Use an OpenGL shader for texmerge [default: ON]" ON)
 
 set(CMAKE_C_FLAGS_MINSIZEREL "${CMAKE_C_FLAGS_MINSIZEREL} -DRELEASE")
@@ -85,12 +86,19 @@ if(WIN32)
     endif()
 elseif(APPLE)
     add_definitions(/DHAVE_STRUCT_TIMESPEC /DHAVE_STRUCT_TIMEVAL /D__unix__)
-elseif(__LINUX__)
+elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     add_definitions(/D__LINUX__ /DHAVE_STRUCT_TIMESPEC /DHAVE_STRUCT_TIMEVAL)
 endif()
 
 if(NOT WIN32)
     add_compile_definitions(SHAREPATH="/usr/share/games/d2x-redux")
+endif()
+
+# What warpdrive/, which both games are built with, goes by
+add_compile_definitions(DESCENT2)
+
+if(PORTAL_TEST)
+    add_compile_definitions(PORTAL_TEST)
 endif()
 
 add_subdirectory(2d)

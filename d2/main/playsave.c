@@ -337,6 +337,7 @@ int read_player_d2x(char *filename)
 				int i=atoi(word);
 				
 				if(i==0) i=10;
+				if(i<1 || i>MAX_D2X_CONTROLS/3) i=10;
 					i=(i-1)*3;
 		
 				sscanf(line,"0x%x,0x%x,0x%x",&kc1,&kc2,&kc3);
@@ -676,6 +677,10 @@ int write_player_d2x(char *filename)
 		PHYSFSX_printf(fout,"8=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD2X[21],PlayerCfg.KeySettingsD2X[22],PlayerCfg.KeySettingsD2X[23]);
 		PHYSFSX_printf(fout,"9=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD2X[24],PlayerCfg.KeySettingsD2X[25],PlayerCfg.KeySettingsD2X[26]);
 		PHYSFSX_printf(fout,"0=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD2X[27],PlayerCfg.KeySettingsD2X[28],PlayerCfg.KeySettingsD2X[29]);
+		PHYSFSX_printf(fout,"11=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD2X[30],PlayerCfg.KeySettingsD2X[31],PlayerCfg.KeySettingsD2X[32]);
+		PHYSFSX_printf(fout,"12=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD2X[33],PlayerCfg.KeySettingsD2X[34],PlayerCfg.KeySettingsD2X[35]);
+		PHYSFSX_printf(fout,"13=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD2X[36],PlayerCfg.KeySettingsD2X[37],PlayerCfg.KeySettingsD2X[38]);
+		PHYSFSX_printf(fout,"14=0x%x,0x%x,0x%x\n",PlayerCfg.KeySettingsD2X[39],PlayerCfg.KeySettingsD2X[40],PlayerCfg.KeySettingsD2X[41]);
 		PHYSFSX_printf(fout,"[end]\n");
 		PHYSFSX_printf(fout,"[cockpit]\n");
 		PHYSFSX_printf(fout,"hud=%i\n",PlayerCfg.HudMode);

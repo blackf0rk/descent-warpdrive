@@ -1,5 +1,6 @@
-# Two games on this PC that fly through portals by themselves (d1/main/portaltest.c). Build first: tool\build.ps1 -Test
+# Two games on this PC that fly through portals by themselves (warpdrive/portaltest.c). Build first: tool\build.ps1 -Test
 # -Mission: the .msn file to fly in (its .hog beside it), Chaos if none is given.
+# -D2: Descent 2 (build that first too: tool\build.ps1 -Test -D2). Its folders are in build\d2\test.
 # -Show: one game that takes pictures of portals instead, into build\test\show\screenshots.
 # -Shots: one game that fires every weapon at portals.
 # -Keys: one game that binds portal keys on the controls screens and presses them; pictures in build\test\keys\screenshots.
@@ -10,32 +11,35 @@
 # -Sound: what each game would have played goes to sound.raw beside it (44100 Hz, 16 bit, stereo).
 # Prints what they found; any line with FAIL in it is one. They run on a desktop that's never
 # shown (hidden.ps1), so they leave the mouse, keyboard and focus alone.
-param([string]$Hog = 'C:\Program Files\GOG Galaxy\Games\Descent', [string]$Mission, [switch]$Solo, [switch]$Show, [switch]$Shots, [switch]$Fire, [switch]$Keys, [switch]$Hum, [switch]$Pics, [switch]$Film, [switch]$Sound, [switch]$Quick, [int]$Seconds = 240)
+param([switch]$D2, [string]$Hog, [string]$Mission, [switch]$Solo, [switch]$Show, [switch]$Shots, [switch]$Fire, [switch]$Keys, [switch]$Hum, [switch]$Pics, [switch]$Film, [switch]$Sound, [switch]$Quick, [int]$Seconds = 240)
 $root = Split-Path $PSScriptRoot
+$test = if ($D2) { "$root\build\d2\test" } else { "$root\build\test" }
+$exe = if ($D2) { 'd2x-redux.exe' } else { 'd1x-redux.exe' }
+if (-not $Hog) { $Hog = 'C:\Program Files\GOG Galaxy\Games\Descent' + $(if ($D2) { ' 2' }) }
 . "$PSScriptRoot\hidden.ps1"
-if (-not $Mission) { $Mission = "$Hog\CHAOS.MSN" }
+if (-not $Mission) { $Mission = if ($D2) { "$Hog\MISSIONS\D2CHAOS.MN2" } else { "$Hog\CHAOS.MSN" } }
 $name = [IO.Path]::GetFileNameWithoutExtension($Mission)
 $games = @()
 $roles = if ($Show) { , 'show' } elseif ($Shots) { , 'shots' } elseif ($Fire) { , 'fire' } elseif ($Keys) { , 'keys' } elseif ($Hum) { , 'hum' } elseif ($Pics) { , 'pics' } elseif ($Film) { , 'film' } elseif ($Solo) { , 'solo' } else { 'host', 'join' }
 foreach ($role in $roles) {
-    $dir = "$root\build\test\$role"
+    $dir = "$test\$role"
     if (Test-Path $dir) { Remove-Item -Recurse -Force $dir }
     New-Item -ItemType Directory "$dir\missions" | Out-Null
     Copy-Item $Mission, ([IO.Path]::ChangeExtension($Mission, 'hog')) "$dir\missions"
-    Copy-Item "$root\build\test\main\*.exe", "$root\build\test\main\*.dll" $dir
-    $a = "-hogdir `"$Hog`" -window -nosound -nomusic -notitles -nojoystick -nomouse -tracker_hostaddr 127.0.0.1 -portal_test $role -portal_mission `"$name`""
+    Copy-Item "$test\main\*.exe", "$test\main\*.dll" $dir
+    $a = "-hogdir `"$Hog`" -window -nosound -nomusic -notitles$(if ($D2) { " -nomovies" }) -nojoystick -nomouse -tracker_hostaddr 127.0.0.1 -portal_test $role -portal_mission `"$name`""
     if ($Sound) { $a = $a -replace ' -nosound', ''; $env:SDL_AUDIODRIVER = 'disk'; $env:SDL_DISKAUDIODELAY = '46'; $env:SDL_DISKAUDIOFILE = "$dir\sound.raw" }
     if ($Quick) { $a += ' -portal_quick' }
     if ($Pics -or $Film) { Set-Content "$dir\descent.cfg" "ResolutionX=1280`nResolutionY=800`nAspectX=5`nAspectY=8`nWindowMode=1" }
     if ($role -eq 'join') { $a += ' -udp_hostaddr 127.0.0.1 -udp_myport 42431'; Start-Sleep 4 }
-    $games += Start-Hidden "$dir\d1x-redux.exe" $a $dir
+    $games += Start-Hidden "$dir\$exe" $a $dir
 }
 $until = (Get-Date).AddSeconds($Seconds)
 $last = if ($Solo -or $Show -or $Shots -or $Fire -or $Keys -or $Hum -or $Pics -or $Film) { 'solo done' } else { 'saw the other ship' }
 while ((Get-Date) -lt $until -and -not ($games | Where-Object HasExited)) {
     Start-Sleep 2
-    $log = "$root\build\test\$($roles[0])\ptest.txt"
+    $log = "$test\$($roles[0])\ptest.txt"
     if ((Test-Path $log) -and (Select-String -Quiet $last $log)) { Start-Sleep 6; break }
 }
 foreach ($g in $games) { if ($g.HasExited) { "a game closed early, exit code $($g.ExitCode)" } else { Stop-Process $g } }
-foreach ($role in $roles) { Select-String PTEST "$root\build\test\$role\ptest.txt" | ForEach-Object { $_.Line } }
+foreach ($role in $roles) { Select-String PTEST "$test\$role\ptest.txt" | ForEach-Object { $_.Line } }

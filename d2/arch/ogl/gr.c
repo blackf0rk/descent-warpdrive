@@ -283,6 +283,26 @@ void ogles_destroy(void)
 }
 #endif
 
+#ifdef _WIN32
+#include <SDL_syswm.h>
+#include "../win32/include/resource.h"
+
+// The program's own icon on its window and in the taskbar: SDL leaves Windows' blank one there
+static void window_icon(void)
+{
+	SDL_SysWMinfo wm;
+	HINSTANCE exe = GetModuleHandle(NULL);
+
+	SDL_VERSION(&wm.version);
+	if (SDL_GetWMInfo(&wm) <= 0)
+		return;
+	SendMessage(wm.window, WM_SETICON, ICON_BIG, (LPARAM)LoadImage(exe, MAKEINTRESOURCE(IDI_DXX_ICON), IMAGE_ICON,
+		GetSystemMetrics(SM_CXICON), GetSystemMetrics(SM_CYICON), LR_SHARED));
+	SendMessage(wm.window, WM_SETICON, ICON_SMALL, (LPARAM)LoadImage(exe, MAKEINTRESOURCE(IDI_DXX_ICON), IMAGE_ICON,
+		GetSystemMetrics(SM_CXSMICON), GetSystemMetrics(SM_CYSMICON), LR_SHARED));
+}
+#endif
+
 int ogl_init_window(int x, int y)
 {
 	int use_x,use_y,use_bpp;
@@ -347,6 +367,9 @@ int ogl_init_window(int x, int y)
 		Error("Could not set %dx%dx%d opengl video mode: %s\n", x, y, GameArg.DbgBpp, SDL_GetError());
 #endif
 	}
+#ifdef _WIN32
+	window_icon();
+#endif
 
 #ifdef OGLES
 #ifndef RPI
@@ -720,8 +743,8 @@ int ogl_init_load_library(void)
 void gr_set_attributes(void)
 {
 #ifndef OGLES
-	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 16);
-	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,0);
+	SDL_GL_SetAttribute(SDL_GL_DEPTH_SIZE, 24); // 16 leaves things near walls flickering through them
+	SDL_GL_SetAttribute(SDL_GL_STENCIL_SIZE,8); // for seeing through portals
 	SDL_GL_SetAttribute(SDL_GL_ACCUM_RED_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_ACCUM_GREEN_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_ACCUM_BLUE_SIZE,0);
@@ -781,6 +804,23 @@ int gr_init(int mode)
 #ifdef _WIN32
 	ogl_init_load_library();
 #endif
+
+	if (NoScreenSizeYet && !GameCfg.WindowMode && !GameArg.SysWindow)
+	{
+		const SDL_VideoInfo *desktop = SDL_GetVideoInfo();
+
+		if (desktop && desktop->current_w >= 640 && desktop->current_h >= 480)
+		{
+			int w = desktop->current_w, h = desktop->current_h, a = w, b = h, t;
+
+			while (b) { t = a % b; a = b; b = t; }
+			GameCfg.ResolutionX = w;
+			GameCfg.ResolutionY = h;
+			GameCfg.AspectX = h / a; // this way round
+			GameCfg.AspectY = w / a;
+			Game_screen_mode = SM(w, h);
+		}
+	}
 
 	if (!GameCfg.WindowMode && !GameArg.SysWindow)
 		sdl_video_flags|=SDL_FULLSCREEN;

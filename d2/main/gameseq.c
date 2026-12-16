@@ -65,6 +65,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "sounds.h"
 #include "args.h"
 #include "gameseq.h"
+#include "portal.h"
 #include "gamefont.h"
 #include "newmenu.h"
 #include "endlevel.h"
@@ -785,6 +786,8 @@ void LoadLevel(int level_num,int page_in_textures)
 #endif
 
 	Players[Player_num] = save_player;
+
+	portals_new_level();
 
 	set_sound_sources();
 

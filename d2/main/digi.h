@@ -54,6 +54,9 @@ extern void digi_init_sounds();
 extern void digi_sync_sounds();
 extern void digi_kill_sound_linked_to_segment( int segnum, int sidenum, int soundnum );
 extern void digi_kill_sound_linked_to_object( int objnum );
+// One that plays forever, by what digi_link_sound_to_ returned for it: is it still there, and stop it
+extern int digi_has_linked_sound( int signature );
+extern void digi_kill_linked_sound( int signature );
 
 extern void digi_set_digi_volume( int dvolume );
 extern void digi_set_volume( int dvolume );

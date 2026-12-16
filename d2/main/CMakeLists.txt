@@ -67,9 +67,14 @@ add_executable (d2x-redux
     vclip.c
     wall.c
     weapon.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/finddescent.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/portal.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/portaldraw.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/portalsound.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/portaltest.c
     )
 
-include_directories(${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/arch/include)
+include_directories(${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/arch/include ${CMAKE_SOURCE_DIR}/main ${CMAKE_SOURCE_DIR}/../warpdrive)
 
 target_compile_definitions(d2x-redux PUBLIC
     DXX_VERSION_MAJORi=${PROJECT_VERSION_MAJOR}
@@ -104,7 +109,7 @@ if(WIN32)
     target_link_libraries(d2x-redux PUBLIC glu32 winmm ws2_32 dbghelp)
     target_link_libraries(d2x-redux PRIVATE arch_win32)
     target_sources(d2x-redux PRIVATE
-        ${CMAKE_SOURCE_DIR}/arch/win32/d2x-rebirth.ico
+        ${CMAKE_SOURCE_DIR}/../branding/D2/icon/windows/D2-icon-blue.ico
         ${CMAKE_SOURCE_DIR}/arch/win32/d2x-rebirth.rc
         )
     set(CMAKE_EXE_LINKER_FLAGS_DEBUG "${CMAKE_EXE_LINKER_FLAGS_DEBUG} /NODEFAULTLIB:msvcrt.lib")
@@ -159,6 +164,12 @@ endif()
 
 if(NOT WIN32)
     list(APPEND EXTRA_LIBRARIES "m")
+    # The portals' sounds are built in (warpdrive/portalsound.c); on Windows arch/win32/d2x-rebirth.rc does that
+    set(PORTAL_SOUNDS ${CMAKE_SOURCE_DIR}/../warpdrive/sounds)
+    file(GLOB PORTAL_SOUND_FILES ${PORTAL_SOUNDS}/*.wav)
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/../warpdrive/portalsound.c PROPERTIES
+        COMPILE_DEFINITIONS "PORTAL_SOUNDS_DIR=\"${PORTAL_SOUNDS}\""
+        OBJECT_DEPENDS "${PORTAL_SOUND_FILES}")
 endif()
 
 find_package(SDL 1.2 REQUIRED)

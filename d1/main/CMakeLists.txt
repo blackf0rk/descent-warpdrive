@@ -20,10 +20,6 @@ add_executable (d1x-redux
     fvi.c
     game.c
     gamecntl.c
-    portal.c
-    portaldraw.c
-    portalsound.c
-    portaltest.c
     gamefont.c
     gamemine.c
     gamerend.c
@@ -34,7 +30,6 @@ add_executable (d1x-redux
     hostage.c
     hud.c
     inferno.c
-    finddescent.c
     kconfig.c
     kmatrix.c
     laser.c
@@ -70,9 +65,14 @@ add_executable (d1x-redux
     vclip.c
     wall.c
     weapon.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/finddescent.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/portal.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/portaldraw.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/portalsound.c
+    ${CMAKE_SOURCE_DIR}/../warpdrive/portaltest.c
     )
 
-include_directories(${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/arch/include)
+include_directories(${CMAKE_SOURCE_DIR}/include ${CMAKE_SOURCE_DIR}/arch/include ${CMAKE_SOURCE_DIR}/main ${CMAKE_SOURCE_DIR}/../warpdrive)
 
 target_compile_definitions(d1x-redux PUBLIC
     DXX_VERSION_MAJORi=${PROJECT_VERSION_MAJOR}
@@ -162,10 +162,11 @@ endif()
 
 if(NOT WIN32)
     list(APPEND EXTRA_LIBRARIES "m")
-    # The portals' sounds are built in (portalsound.c); on Windows arch/win32/d1x-rebirth.rc does that
-    file(GLOB PORTAL_SOUND_FILES ${CMAKE_SOURCE_DIR}/sounds/*.wav)
-    set_source_files_properties(portalsound.c PROPERTIES
-        COMPILE_DEFINITIONS "PORTAL_SOUNDS_DIR=\"${CMAKE_SOURCE_DIR}/sounds\""
+    # The portals' sounds are built in (warpdrive/portalsound.c); on Windows arch/win32/d1x-rebirth.rc does that
+    set(PORTAL_SOUNDS ${CMAKE_SOURCE_DIR}/../warpdrive/sounds)
+    file(GLOB PORTAL_SOUND_FILES ${PORTAL_SOUNDS}/*.wav)
+    set_source_files_properties(${CMAKE_SOURCE_DIR}/../warpdrive/portalsound.c PROPERTIES
+        COMPILE_DEFINITIONS "PORTAL_SOUNDS_DIR=\"${PORTAL_SOUNDS}\""
         OBJECT_DEPENDS "${PORTAL_SOUND_FILES}")
 endif()
 

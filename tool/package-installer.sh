@@ -5,7 +5,7 @@
 set -e
 root=$(cd "$(dirname "$0")/.." && pwd)
 cd "$root/build"
-version=$(sed -n 's/.*WARPDRIVE_VERSION "\(.*\)".*/\1/p' "$root/d1/main/vers_id.h" | tr -d '\r')
+version=$(sed -n 's/.*WARPDRIVE_VERSION "\(.*\)".*/\1/p' "$root/warpdrive/version.h" | tr -d '\r')
 rm -rf installer && mkdir installer
 unzip -q Descent-Warpdrive-Windows.zip -d installer || [ $? = 1 ] # 1: the zip has \ in its names, and it copes
 files="$root/build/installer/Descent Warpdrive"

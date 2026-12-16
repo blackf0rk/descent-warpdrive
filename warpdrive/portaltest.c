@@ -44,6 +44,12 @@
 #include "multi.h"
 #include "net_udp.h"
 #include "portal.h"
+
+#ifdef DESCENT2
+#define KEYS_MORE KeySettingsD2X
+#else
+#define KEYS_MORE KeySettingsD1X
+#endif
 #include "laser.h"
 #include "weapon.h"
 #include "robot.h"
@@ -684,12 +690,12 @@ static void show(void)
 // hit the wall, and one fired with the ship's nose in a portal starts from the other end
 #define SHOTS_EACH 8
 
-static int Shot, Shot_sig, Shot_crossed, Blobs_crossed;
+static int Shot, Shot_sig, Shot_crossed, Blobs_crossed, Blob_id = PLAYER_SMART_HOMING_ID;
 static vms_vector Shot_vel, Shot_want, Shot_at, Shot_out, Shot_went;
 
 void portaltest_shot_crossed(object *obj)
 {
-	if (obj->id == PLAYER_SMART_HOMING_ID)
+	if (obj->id == Blob_id)
 		Blobs_crossed++;
 	if (obj - Objects != Shot || obj->signature != Shot_sig || Shot_crossed++)
 		return;
@@ -819,7 +825,13 @@ static int bolts(void)
 // Homing things, with something to hit that's only in sight through a portal, and not straight ahead
 static int seekers(void)
 {
-	static const struct { int id; const char *name; } kinds[] = { { HOMING_ID, "homing missile" }, { MEGA_ID, "mega missile" }, { PLAYER_SMART_HOMING_ID, "smart blob" }, { SMART_ID, "smart missile's blobs" } };
+	// With a child, the missile's gone off there and it's what it throws out that this is about
+	static const struct { int id, child; const char *name; } kinds[] = { { HOMING_ID, 0, "homing missile" }, { MEGA_ID, 0, "mega missile" }, { PLAYER_SMART_HOMING_ID, 0, "smart blob" },
+#ifdef DESCENT2
+		{ EARTHSHAKER_MEGA_ID, 0, "earthshaker bomblet" }, { EARTHSHAKER_ID, EARTHSHAKER_MEGA_ID, "earthshaker's bomblets" },
+		{ SUPERPROX_ID, SMART_MINE_HOMING_ID, "smart mine's blobs" },
+#endif
+		{ SMART_ID, PLAYER_SMART_HOMING_ID, "smart missile's blobs" } };
 	static int kind, n, going, robot = -1, hits, turned, blobs, aimed, crossed;
 	static fix64 since;
 	static float least;
@@ -861,12 +873,13 @@ static int seekers(void)
 		if (Weapon_info[kinds[kind].id].homing_flag)
 			Objects[Shot].ctype.laser_info.track_goal = find_homing_object_complete(&pos, &Objects[Shot], OBJ_ROBOT, -1); // as one fired in a netgame
 		portal_map_dir(&Shot_want, &v, in, out);
-		if (kinds[kind].id == SMART_ID)
+		Blob_id = kinds[kind].child;
+		if (kinds[kind].child)
 		{
 			create_smart_children(&Objects[Shot], 6);
 			obj_delete(Shot);
 			for (i = 0; i <= Highest_object_index; i++)
-				if (Objects[i].type == OBJ_WEAPON && Objects[i].id == PLAYER_SMART_HOMING_ID && Objects[i].lifeleft > 0)
+				if (Objects[i].type == OBJ_WEAPON && Objects[i].id == kinds[kind].child && Objects[i].lifeleft > 0)
 				{
 					blobs++;
 					aimed += Objects[i].ctype.laser_info.track_goal == robot;
@@ -878,10 +891,10 @@ static int seekers(void)
 	}
 	if (GameTime64 < since + F1_0*3 && Objects[robot].shields == F1_0*10000)
 		return 0;
-	if (kinds[kind].id == SMART_ID && GameTime64 < since + F1_0*3) // all of them
+	if (kinds[kind].child && GameTime64 < since + F1_0*3) // all of them
 		return 0;
 	going = 0;
-	if (kinds[kind].id == SMART_ID)
+	if (kinds[kind].child)
 	{
 		crossed += Blobs_crossed;
 		if (Objects[robot].shields < F1_0*10000)
@@ -904,31 +917,123 @@ static int seekers(void)
 			Objects[i].flags |= OF_SHOULD_BE_DEAD;
 	if (++n == 12)
 	{
-		if (kinds[kind].id == SMART_ID)
+		if (kinds[kind].child)
 			pt_log("PTEST %s %s: %d of %d sent at a target only in sight through a portal, %d went through; it was hit %d times of %d\n", hits >= 10 && aimed == blobs ? "ok" : "FAIL", kinds[kind].name, aimed, blobs, crossed, hits, n);
 		else
-			pt_log("PTEST %s %s: %d of %d turned toward a target only in sight through a portal before going in, %d hit it\n", hits >= 10 && turned >= 10 ? "ok" : "FAIL", kinds[kind].name, turned, n, hits);
+			pt_log("PTEST %s %s: %d of %d turned toward a target only in sight through a portal before going in, %d hit it\n", hits >= 10 && (turned >= 10 || !Weapon_info[kinds[kind].id].homing_flag) ? "ok" : "FAIL", kinds[kind].name, turned, n, hits);
 		kind++;
-		n = hits = turned = 0;
+		n = hits = turned = blobs = aimed = crossed = 0;
 	}
 	return 0;
 }
 
+#ifdef DESCENT2
+// The omega cannon, at a robot only in sight through a portal: locked on to it from off to one side, then fired straight in
+static int omega(void)
+{
+	static int n, going, robot = -1, hits, blobs, beyond, made, direct;
+	static fix nearest;
+	static fix64 since;
+	const portal *in = portal_get(Player_num, 0), *out = portal_get(Player_num, 1);
+	vms_vector pos, at, near_out, v;
+	int seg, at_seg, i;
+
+	if (n == 48)
+	{
+		pt_log("PTEST %s omega cannon: hit a robot only in sight through a portal %d times of %d; %d of its %d blobs were beyond\n", hits >= direct - 1 ? "ok" : "FAIL", hits, 24, beyond, blobs);
+		pt_log("PTEST note with no portal between them, %d times of 24\n", direct);
+		return 1;
+	}
+	if (!going)
+	{
+		if (robot != -1)
+			obj_delete(robot);
+		robot = -1;
+		if (!place_somewhere(0) || !place_somewhere(1))
+			return 1;
+		vm_vec_scale_add(&pos, &in->pos, &in->orient.fvec, F1_0*14);
+		if ((n & 1) && n < 12) // from off to one side, where only locking on gets it
+			vm_vec_scale_add2(&pos, &in->orient.rvec, F1_0*3);
+		vm_vec_scale_add(&at, &out->pos, &out->orient.fvec, F1_0*16);
+		vm_vec_scale_add(&near_out, &out->pos, &out->orient.fvec, F1_0*2);
+		vm_vec_scale_add(&v, &in->pos, &in->orient.fvec, F1_0*2);
+		if ((seg = find_point_seg(&pos, in->seg)) == -1 || (at_seg = find_point_seg(&at, out->seg)) == -1 || point_near_wall(&at, at_seg, F1_0*5) || point_near_wall(&pos, seg, F1_0*5) ||
+			!room(&pos, seg, &v, F1_0) || (i = find_point_seg(&near_out, out->seg)) == -1 || !room(&near_out, i, &at, F1_0*3/2) || room(&pos, seg, &at, 0))
+			return 0;
+		robot = obj_create(OBJ_ROBOT, 0, at_seg, &at, &vmd_identity_matrix, F1_0*4, CT_NONE, MT_NONE, RT_POLYOBJ);
+		if (robot < 0)
+			return 0;
+		Objects[robot].rtype.pobj_info.model_num = Robot_info[0].model_num;
+		Objects[robot].shields = F1_0*10000;
+		if (n >= 24) // from this side of the far end, to compare with
+		{
+			pos = near_out;
+			seg = i;
+		}
+		put_ship(&pos, seg);
+		vm_vec_sub(&v, n >= 24 ? &at : &in->pos, &pos);
+		vm_vec_normalize(&v);
+		vm_vector_2_matrix(&ConsoleObject->orient, &v, (vms_vector *)&in->orient.uvec, NULL);
+		Omega_charge = F1_0;
+		Objects[robot].ctype.ai_info.CLOAKED = n % 24 >= 12; // no locking on to it: straight ahead
+		made = 0;
+		nearest = F1_0*1000;
+		Laser_create_new(&v, &pos, seg, ConsoleObject - Objects, OMEGA_ID, 0);
+		for (i = 0; i <= Highest_object_index; i++)
+			if (Objects[i].type == OBJ_WEAPON && Objects[i].id == OMEGA_ID && !(Objects[i].flags & OF_SHOULD_BE_DEAD))
+			{
+				blobs += n < 24;
+				made++;
+				nearest = min(nearest, vm_vec_dist(&Objects[i].pos, &at));
+				beyond += n < 24 && vm_vec_dist(&Objects[i].pos, &out->pos) < vm_vec_dist(&Objects[i].pos, &in->pos);
+			}
+		since = GameTime64;
+		going = 1;
+		return 0;
+	}
+	vm_vec_zero(&ConsoleObject->mtype.phys_info.velocity);
+	if (n == 2 || n == 14)
+		save_screen_shot(1);
+	if (GameTime64 < since + F1_0 && Objects[robot].shields == F1_0*10000)
+		return 0;
+	going = 0;
+	if (Objects[robot].shields < F1_0*10000)
+		*(n < 24 ? &hits : &direct) += 1;
+	else
+		pt_log("PTEST note omega %d (%s): missed, the last of it %.1f from the robot at first; %d there\n", n, n % 24 >= 12 ? "straight ahead" : "locked on", f2fl(nearest), made);
+	n++;
+	return 0;
+}
+#endif
+
 static int shots(void)
 {
 	static const struct { int id; const char *name; } kinds[] = { { 0, "laser 1" }, { 3, "laser 4" }, { VULCAN_ID, "vulcan" }, { SPREADFIRE_ID, "spreadfire" },
-		{ PLASMA_ID, "plasma" }, { FUSION_ID, "fusion" }, { CONCUSSION_ID, "concussion" }, { HOMING_ID, "homing" }, { SMART_ID, "smart" }, { MEGA_ID, "mega" }, { FLARE_ID, "flare" } };
+		{ PLASMA_ID, "plasma" }, { FUSION_ID, "fusion" }, { CONCUSSION_ID, "concussion" }, { HOMING_ID, "homing" }, { SMART_ID, "smart" }, { MEGA_ID, "mega" }, { FLARE_ID, "flare" },
+#ifdef DESCENT2
+		{ LASER_ID_L6, "laser 6" }, { GAUSS_ID, "gauss" }, { HELIX_ID, "helix" }, { PHOENIX_ID, "phoenix" }, { FLASH_ID, "flash" }, { GUIDEDMISS_ID, "guided" }, { MERCURY_ID, "mercury" },
+		{ EARTHSHAKER_ID, "earthshaker" }, { EARTHSHAKER_MEGA_ID, "earthshaker bomblet" }, 
+#endif
+	};
 	static int kind, n, going, hit, miss, through, beside, worst_n, noses, nose_ok, tries;
 	static fix64 since;
 	static float worst_dir, worst_line;
 	static fix farthest;
-	static int wants;
+	static int wants, from;
 	const portal *in = portal_get(Player_num, 0), *out = portal_get(Player_num, 1);
 	object *o = &Objects[Shot];
 	vms_vector v, side, aim, pos, x;
 	float off, round, lateral, a, b;
 	int seg;
+	fix rad;
+	static fix size; // this kind's
 
+	if (!kind && !n && getenv("PORTAL_TEST_FROM")) // past the weapons one by one, to the bolts, the omega or the missiles
+	{
+		kind = sizeof(kinds) / sizeof(*kinds);
+		noses = 41;
+		from = atoi(getenv("PORTAL_TEST_FROM"));
+	}
 	if (kind == (int)(sizeof(kinds) / sizeof(*kinds)))
 	{
 		// The nose of the ship in one, firing
@@ -941,11 +1046,19 @@ static int shots(void)
 		{
 			static int stage;
 
+			stage = max(stage, from);
 			if (stage == 0 && bolts())
 				stage = 1;
-			else if (stage == 1 && seekers())
+#ifdef DESCENT2
+			else if (stage == 1 && omega())
 				stage = 2;
-			if (stage < 2)
+#else
+			else if (stage == 1)
+				stage = 2;
+#endif
+			else if (stage == 2 && seekers())
+				stage = 3;
+			if (stage < 3)
 				return 0;
 			pt_log("PTEST solo done\n");
 			return 1;
@@ -983,6 +1096,7 @@ static int shots(void)
 	{
 		if (!place_somewhere(0) || !place_somewhere(1))
 			return 1;
+		rad = max(F1_0, size);
 		for (tries = 0; tries < 60; tries++)
 		{
 			wants = n % 4 != 3;
@@ -999,7 +1113,7 @@ static int shots(void)
 			vm_vec_scale_add(&pos, &aim, &v, -F1_0*12);
 			// Nothing else in the way, going in or coming out
 			vm_vec_scale_add(&x, &aim, &v, -F1_0*3/2);
-			if ((seg = find_point_seg(&pos, in->seg)) == -1 || !room(&pos, seg, &x, F1_0))
+			if ((seg = find_point_seg(&pos, in->seg)) == -1 || !room(&pos, seg, &x, rad))
 				continue;
 			portal_map_dir(&Shot_want, &v, in, out);
 			portal_map_dir(&Shot_at, &side, in, out);
@@ -1011,7 +1125,7 @@ static int shots(void)
 
 				vm_vec_scale_add(&near_out, &Shot_at, &Shot_want, F1_0*3/2);
 				vm_vec_scale_add(&far_out, &Shot_at, &Shot_want, F1_0*8);
-				if ((s2 = find_point_seg(&near_out, out->seg)) == -1 || !room(&near_out, s2, &far_out, F1_0))
+				if ((s2 = find_point_seg(&near_out, out->seg)) == -1 || !room(&near_out, s2, &far_out, rad))
 					continue;
 			}
 			break;
@@ -1021,7 +1135,14 @@ static int shots(void)
 		Shot = Laser_create_new(&v, &pos, seg, ConsoleObject - Objects, kinds[kind].id, 0);
 		if (Shot < 0)
 			return 0;
+		if (Objects[Shot].size > rad) // a fat one needs more room than that: again
+		{
+			size = Objects[Shot].size;
+			obj_delete(Shot);
+			return 0;
+		}
 		Shot_sig = Objects[Shot].signature;
+		Objects[Shot].ctype.laser_info.track_goal = -1; // straight on
 		Shot_vel = Objects[Shot].mtype.phys_info.velocity;
 		Shot_crossed = 0;
 		Shot_wall[0] = 0;
@@ -1084,6 +1205,7 @@ static int shots(void)
 		kind++;
 		n = hit = miss = through = beside = 0;
 		worst_dir = worst_line = 0;
+		size = 0;
 	}
 	return 0;
 }
@@ -1104,7 +1226,13 @@ static int sit_at(const portal *p, int d)
 }
 
 // What's pressed on the controls screens, one a few frames after another. 1 is a picture.
-static const int Keyboard_script[] = { 1, SDLK_RIGHT, SDLK_RIGHT, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_RETURN, SDLK_g,
+static const int Keyboard_script[] = { 1,
+#ifdef DESCENT2
+	SDLK_UP, SDLK_UP, SDLK_RIGHT,
+#else
+	SDLK_RIGHT, SDLK_RIGHT, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN, SDLK_DOWN,
+#endif
+	SDLK_RETURN, SDLK_g,
 	SDLK_RIGHT, SDLK_RETURN, SDLK_h, SDLK_DOWN, SDLK_RETURN, SDLK_j, 1, SDLK_ESCAPE, 0 };
 static const int Look_script[] = { 1, SDLK_ESCAPE, 0 };
 static const int *Script;
@@ -1128,7 +1256,7 @@ static int keys(void)
 	static char *titles[] = { "KEYBOARD", "JOYSTICK", "MOUSE", "WEAPON KEYS" };
 	static int step, pressed;
 	static fix64 next;
-	const ubyte *k = PlayerCfg.KeySettingsD1X;
+	const ubyte *k = PlayerCfg.KEYS_MORE;
 	int i, end = -1;
 
 	if (GameTime64 < next)
@@ -1143,15 +1271,15 @@ static int keys(void)
 	}
 	if (step == 4)
 	{
-		ubyte was[sizeof(PlayerCfg.KeySettingsD1X)], main_keys[sizeof(PlayerCfg.KeySettings)];
+		ubyte was[sizeof(PlayerCfg.KEYS_MORE)], main_keys[sizeof(PlayerCfg.KeySettings)];
 
 		pt_log("PTEST %s bound: portal 1 %02x %02x, portal 2 %02x %02x\n", k[30] == 0x22 && k[36] == 0x23 && k[33] == 0x2f && k[39] == 0x24 ? "ok" : "FAIL", k[30], k[36], k[33], k[39]);
-		memcpy(was, PlayerCfg.KeySettingsD1X, sizeof(was));
+		memcpy(was, PlayerCfg.KEYS_MORE, sizeof(was));
 		memcpy(main_keys, PlayerCfg.KeySettings, sizeof(main_keys));
 		write_player_file();
-		memset(PlayerCfg.KeySettingsD1X, 0x55, sizeof(was));
+		memset(PlayerCfg.KEYS_MORE, 0x55, sizeof(was));
 		read_player_file();
-		pt_log("PTEST %s saved and loaded\n", !memcmp(was, PlayerCfg.KeySettingsD1X, sizeof(was)) && !memcmp(main_keys, PlayerCfg.KeySettings, sizeof(main_keys)) ? "ok" : "FAIL");
+		pt_log("PTEST %s saved and loaded\n", !memcmp(was, PlayerCfg.KEYS_MORE, sizeof(was)) && !memcmp(main_keys, PlayerCfg.KeySettings, sizeof(main_keys)) ? "ok" : "FAIL");
 		kc_set_controls();
 		step++;
 	}

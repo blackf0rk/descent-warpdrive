@@ -28,6 +28,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "gr.h"
 #include "inferno.h"
 #include "game.h"
+#include "portal.h"
 #include "key.h"
 #include "object.h"
 #include "physics.h"
@@ -413,6 +414,11 @@ void calc_frame_time()
 		FrameTime *= 2;
 
 	last_timer_value = timer_value;
+
+#ifdef PORTAL_TEST
+	if (portaltest_frame_time) // filming: each picture's as long after the last, however long it took to save
+		FrameTime = portaltest_frame_time;
+#endif
 
 	if (FrameTime < 0)				//if bogus frametime...
 		FrameTime = (last_frametime==0?1:last_frametime);		//...then use time from last frame
@@ -1408,6 +1414,8 @@ void GameProcessFrame(void)
 	{ // Note the link to above!
 
 		Players[Player_num].homing_object_dist = -1;		//	Assume not being tracked.  Laser_do_weapon_sequence modifies this.
+
+		portals_frame();
 
 		object_move_all();
 		powerup_grab_cheat_all();

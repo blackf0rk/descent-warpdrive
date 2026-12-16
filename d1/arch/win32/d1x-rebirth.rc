@@ -12,10 +12,10 @@ IDI_DXX_ICON            ICON                    "../../../branding/D1/icon/windo
 
 CREATEPROCESS_MANIFEST_RESOURCE_ID RT_MANIFEST "d1x-redux.exe.manifest"
 
-// Portals: fired, and landing (main/portalsound.c)
-301 RCDATA "../../sounds/portal-fire.wav"
-302 RCDATA "../../sounds/portal-impact.wav"
-303 RCDATA "../../sounds/portal-open.wav"
+// Portals: fired, and landing (warpdrive/portalsound.c)
+301 RCDATA "../../../warpdrive/sounds/portal-fire.wav"
+302 RCDATA "../../../warpdrive/sounds/portal-impact.wav"
+303 RCDATA "../../../warpdrive/sounds/portal-open.wav"
 
 /////////////////////////////////////////////////////////////////////////////
 #undef APSTUDIO_READONLY_SYMBOLS
