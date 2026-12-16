@@ -1,0 +1,56 @@
+# Changelog
+
+What changed in each version, newest first. The website's changelog is made from this file. Add to **Unreleased** as
+changes land, under New, Improved or Fixed; a release gives them its version and date.
+
+A note is a line starting `- `: its title, in a player's words. Indented lines right under it carry on the title; a body,
+if it needs one, is indented lines after a blank line.
+
+## 0.4 (2026-12-15)
+
+### New
+
+- Descent 2 has portals
+
+  Everything goes through, earthshakers and their bomblets included.
+- One download, both games
+
+  Warpdrive finds your Descent 1, your Descent 2, or both.
+
+### Improved
+
+- Windows: a desktop shortcut for each Descent you have
+
+### Fixed
+
+- Linux and Mac: finds Descent when its folder is a link
+- Hosting with -host and a new pilot name no longer quits the game
+
+## 0.3 (2026-12-15)
+
+### Improved
+
+- The Windows and Mac downloads are signed
+
+## 0.2 (2026-12-15)
+
+### New
+
+- Mac and Linux
+- An installer for Windows
+- Finds your Descent 1 by itself, from GOG or Steam
+
+### Improved
+
+- Starts at your screen's own size
+- A new name, Descent Warpdrive, and new logos
+
+## 0.1 (2026-12-15)
+
+### New
+
+- Portals
+
+  Shoot two holes in the walls and fly through. Anyone can use yours, but only you can see them.
+- See the other side, live
+- Your shots go through, and homing missiles chase people through
