@@ -4330,11 +4330,26 @@ static int Host_now; // don't wait for players, they can join as it goes
 int net_udp_host_now(char *mission)
 {
 	int i, ok;
+	char *name, file[PATH_MAX];
 
 	if (!load_mission_by_name(mission))
 	{
 		nm_messagebox(TXT_ERROR, 1, TXT_OK, "No mission called %s", mission);
 		return 0;
+	}
+	// The menus would have seen to the pilot: -pilot's, or else the last one
+	name = Players[Player_num].callsign;
+	if (GameArg.SysPilot || !*name)
+		snprintf(name, sizeof(Players[Player_num].callsign), "%s", GameArg.SysPilot ? GameArg.SysPilot : "pilot");
+	name[strcspn(name, ". ")] = 0;
+	d_strlwr(name);
+	snprintf(file, sizeof(file), GameArg.SysUsePlayersDir ? "Players/%s.plr" : "%s.plr", name);
+	if (PHYSFSX_exists(file, 0))
+		read_player_file();
+	else
+	{
+		new_player_config();
+		write_player_file();
 	}
 	multi_protocol = MULTI_PROTO_UDP;
 	net_udp_init();
