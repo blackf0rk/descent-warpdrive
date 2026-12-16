@@ -6,7 +6,7 @@ changes land, under New, Improved or Fixed; a release gives them its version and
 A note is a line starting `- `: its title, in a player's words. Indented lines right under it carry on the title; a body,
 if it needs one, is indented lines after a blank line.
 
-## Unreleased
+## 0.5 (2026-12-16)
 
 ### New
 
