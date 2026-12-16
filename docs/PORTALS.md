@@ -10,13 +10,15 @@ only ever see your own**.
 - Firing one is free, takes a second to recharge, and moves that end if it's already somewhere. Only you see and hear it
   fired and landing: nobody else knows it's there. It goes through portals itself.
 - An open one hums, louder the nearer you are. That's only for you too.
-- They go on flat, solid wall with room for a ship in front. Near an edge, one moves over to fit. "The portal won't
-  stick there" can mean the wall, or somebody's portal you can't see.
+- They go on flat, solid wall with room for a ship in front, but not on Descent 2's force fields. Near an edge, one moves
+  over to fit. "The portal won't stick there" can mean the wall, or somebody's portal you can't see.
 - You come out the way you went in: the same speed, at the same angle to the wall, facing the same way relative to it.
 - Every weapon goes through anyone's portals, flares included. Homing missiles, megas and smart missile blobs see targets
-  through them and steer for the opening.
-- When a ship goes through, both ends flash for everyone, with the sound of Descent 2's teleporter. That's read from your
-  own copy of Descent 2 (next to Descent's folder, or `-d2dir <folder>`); without one it's the sound of a ship appearing.
+  through them and steer for the opening. In Descent 2 so do earthshaker bomblets and smart mine blobs, and the omega
+  cannon reaches through.
+- When a ship goes through, both ends flash for everyone, with the sound of Descent 2's teleporter. Descent 1 reads that from
+  your own copy of Descent 2 (next to Descent's folder, or `-d2dir <folder>`); without one it's the sound of a ship
+  appearing.
 - When you die, or leave, your pair is gone. They don't last from one level to the next.
 - They work in single-player too.
 

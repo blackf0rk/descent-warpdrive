@@ -4,7 +4,7 @@
 
 ![Portal kills in multiplayer: fire a portal, dive in, come out behind someone, blow them up](docs/images/fight.webp)
 
-**It's Descent 1, with portals.** [enspiar.com/descent-warpdrive](https://enspiar.com/descent-warpdrive)
+**It's Descent 1 and 2, with portals.** [enspiar.com/descent-warpdrive](https://enspiar.com/descent-warpdrive)
 
 ## The rules
 
@@ -14,15 +14,17 @@
 
 That's it. Go ruin someone's day.
 
+![Descent 2: through a portal, out by someone else, and an earthshaker to say hello](docs/images/fight-d2.webp)
+
 ## Get it
 
 ### **[Windows](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Setup.exe)** · **[Mac](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Mac.dmg)** · **[Linux](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Linux.tar.gz)**
 
-You need your own Descent 1, from [GOG](https://www.gog.com/en/game/descent) or [Steam](https://store.steampowered.com/app/273570). Install it and Warpdrive finds it by itself.
+One download has both games. You need your own Descent: 1 ([GOG](https://www.gog.com/en/game/descent), [Steam](https://store.steampowered.com/app/273570)), 2 ([GOG](https://www.gog.com/en/game/descent_2), [Steam](https://store.steampowered.com/app/273580)) or both. Warpdrive finds them by itself.
 
-- **Windows:** run it, click **Let's go**. *(Windows warns you? Click More info > Run anyway.)*
-- **Mac:** open it, drag the game onto Applications.
-- **Linux:** unpack it, double-click `Descent Warpdrive.AppImage`.
+- **Windows:** run it, click **Done**, and play from your desktop. *(Windows warns you? Click More info > Run anyway.)*
+- **Mac:** open it, drag the folder onto Applications.
+- **Linux:** unpack it, double-click the game you want.
 
 ## Play
 
@@ -52,4 +54,4 @@ Yes, you can watch yourself, too:
 
 [How portals work](docs/PORTALS.md) · [Build it yourself](docs/BUILDING.md) · [License](COPYING.txt)
 
-Everything that isn't a portal is [DXX-Redux](https://github.com/dxx-redux/dxx-redux) 1.1. Maps in the pictures: Laplace, Flea, Mydeka and Logic.
+Everything that isn't a portal is [DXX-Redux](https://github.com/dxx-redux/dxx-redux) 1.1. Maps in the pictures: Laplace, Flea, Mydeka, Logic and Judah.
