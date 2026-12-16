@@ -193,14 +193,14 @@ static int place_somewhere(int end)
 	return 0;
 }
 
-static int Hit_type, Hit_id, Hit_num; // the last thing but a powerup to hit the ship in this trial
+static int Shot_hit_type, Hit_id, Hit_num; // the last thing but a powerup to hit the ship in this trial
 static fix Hit_speed;
 
 void portaltest_hit(int objnum)
 {
 	if (State != 1 || Objects[objnum].type == OBJ_POWERUP)
 		return;
-	Hit_type = Objects[objnum].type;
+	Shot_hit_type = Objects[objnum].type;
 	Hit_id = Objects[objnum].id;
 	Hit_speed = vm_vec_mag(&ConsoleObject->mtype.phys_info.velocity);
 	Hit_num++;
@@ -477,7 +477,7 @@ static int trials(int pnum, int n, int place)
 		{
 			Failed--;
 			Bumped++;
-			pt_log("PTEST note trial %d: bumped %d times, last by type %d id %d, to speed %.1f\n", Trial, Hit_num, Hit_type, Hit_id, f2fl(Hit_speed));
+			pt_log("PTEST note trial %d: bumped %d times, last by type %d id %d, to speed %.1f\n", Trial, Hit_num, Shot_hit_type, Hit_id, f2fl(Hit_speed));
 		}
 		else
 		{

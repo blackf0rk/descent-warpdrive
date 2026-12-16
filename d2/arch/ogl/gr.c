@@ -109,11 +109,18 @@ bool TestEGLError(char* pszLocation)
 }
 #endif
 
+#ifdef __APPLE__
+static void take_screen_shot(void);
+#endif
+
 void ogl_swap_buffers_internal(void)
 {
 #ifdef OGLES
 	eglSwapBuffers(eglDisplay, eglSurface);
 #else
+#ifdef __APPLE__
+	take_screen_shot();
+#endif
 	SDL_GL_SwapBuffers();
 #endif
 }
@@ -1177,6 +1184,23 @@ void write_bmp(char *savename,int w,int h)
 	d_free(buf);
 }
 
+#ifdef __APPLE__
+// SDL 1.2 on a Mac is SDL 2 underneath, which draws into a buffer of its own: once a frame is shown there's nothing left
+// to read, only black. So a screenshot waits here for the next frame, and is taken just before that's shown.
+static char Shot_name[FILENAME_LEN+sizeof(SCRNS_DIR)];
+static int Shot_quiet;
+
+static void take_screen_shot(void)
+{
+	if (!Shot_name[0])
+		return;
+	write_bmp(Shot_name,grd_curscreen->sc_w,grd_curscreen->sc_h);
+	if (!Shot_quiet)
+		HUD_init_message(HM_DEFAULT, "%s '%s'", TXT_DUMPING_SCREEN, Shot_name + strlen(SCRNS_DIR));
+	Shot_name[0] = 0;
+}
+#endif
+
 void save_screen_shot(int automap_flag)
 {
 	static int savenum=0;
@@ -1203,6 +1227,10 @@ void save_screen_shot(int automap_flag)
 		sprintf(savename, "%sscrn%04d.%s", SCRNS_DIR, savenum++, ext);
 	} while (PHYSFSX_exists(savename,0));
 
+#ifdef __APPLE__
+	snprintf(Shot_name, sizeof(Shot_name), "%s", savename);
+	Shot_quiet = automap_flag;
+#else
 	if (!automap_flag)
 		HUD_init_message(HM_DEFAULT, "%s '%s'", TXT_DUMPING_SCREEN, savename + strlen(SCRNS_DIR));
 
@@ -1211,6 +1239,7 @@ void save_screen_shot(int automap_flag)
 #endif
 
 	write_bmp(savename,grd_curscreen->sc_w,grd_curscreen->sc_h);
+#endif
 
 	start_time();
 }
