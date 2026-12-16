@@ -18,7 +18,7 @@ That's it. Go ruin someone's day.
 
 ## Get it
 
-### **[Windows](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Setup.exe)** · **[Mac](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Mac.dmg)** · **[Linux](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Linux.tar.gz)**
+### **[Windows](https://enspiar.com/descent-warpdrive/download/windows)** · **[Mac](https://enspiar.com/descent-warpdrive/download/mac)** · **[Linux](https://enspiar.com/descent-warpdrive/download/linux)**
 
 One download has both games. You need your own Descent: 1 ([GOG](https://www.gog.com/en/game/descent), [Steam](https://store.steampowered.com/app/273570)), 2 ([GOG](https://www.gog.com/en/game/descent_2), [Steam](https://store.steampowered.com/app/273580)) or both. Warpdrive finds them by itself.
 
@@ -49,7 +49,7 @@ Yes, you can watch yourself, too:
 ## Good to know
 
 - **Other keys, mouse or joystick:** Options > Controls > Customize, then **Fire portal 1** and **Fire portal 2**.
-- **No installer, please:** here's a [zip for Windows](https://github.com/blackf0rk/descent-warpdrive/releases/latest/download/Descent-Warpdrive-Windows.zip).
+- **No installer, please:** here's a [zip for Windows](https://enspiar.com/descent-warpdrive/download/windows-zip).
 - **Runs on:** Windows 10, macOS 11, or a 64-bit Linux from 2022, or newer.
 
 [How portals work](docs/PORTALS.md) · [Build it yourself](docs/BUILDING.md) · [License](COPYING.txt)
