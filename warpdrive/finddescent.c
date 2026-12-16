@@ -204,7 +204,7 @@ static int try_shops(void)
 		"\"$HOME/GOG Games\"/*[Dd]escent* \"$HOME\"/Games/*[Dd]escent* \"$HOME\"/Games/Heroic/*[Dd]escent*; do "
 #endif
 		"case \"$d\" in " IS_IT " esac; "
-		"[ -d \"$d\" ] && find \"$d\" -maxdepth 12 -iname " HOG " 2>/dev/null; done | head -1";
+		"[ -d \"$d\" ] && find -H \"$d\" -maxdepth 12 -iname " HOG " 2>/dev/null; done | head -1";
 
 	if (!run(find, line, sizeof(line)) || !(slash = strrchr(line, '/')))
 		return 0;
