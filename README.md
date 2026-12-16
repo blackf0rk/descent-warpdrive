@@ -2,7 +2,7 @@
 
 ### Shoot a hole in the wall. Fly through it. Blow them up from behind.
 
-![Portal kills in multiplayer: fire a portal, dive in, come out behind someone, blow them up](docs/images/fight.webp)
+![Portal kills in multiplayer: an orange portal by someone, a blue one here, dive through and blow them up](docs/images/fight.webp)
 
 **It's Descent 1 and 2, with portals.** [enspiar.com/descent-warpdrive](https://enspiar.com/descent-warpdrive)
 
@@ -14,7 +14,7 @@
 
 That's it. Go ruin someone's day.
 
-![Descent 2: through a portal, out by someone else, and an earthshaker to say hello](docs/images/fight-d2.webp)
+![Descent 2: both portals fired, then through them and onto someone before they know it](docs/images/fight-d2.webp)
 
 ## Get it
 
