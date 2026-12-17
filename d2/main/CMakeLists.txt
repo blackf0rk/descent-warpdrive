@@ -107,6 +107,8 @@ if(UDP)
 endif()
 
 if(WIN32)
+    # A console program gets a command prompt window opened behind it
+    set_target_properties(d2x-redux PROPERTIES WIN32_EXECUTABLE ON)
     target_link_libraries(d2x-redux PUBLIC glu32 winmm ws2_32 dbghelp winhttp wintrust)
     target_link_libraries(d2x-redux PRIVATE arch_win32)
     target_sources(d2x-redux PRIVATE
@@ -119,6 +121,8 @@ if(WIN32)
         # MSVC will automatically generate a manifest using this method - which will cause a
         # collision - so we need to tell it not to.
         target_link_options(d2x-redux PRIVATE "/MANIFEST:NO")
+        # Still start at main: SDL's WinMain would write stdout.txt and stderr.txt beside the game
+        target_link_options(d2x-redux PRIVATE "/ENTRY:mainCRTStartup")
         if(CMAKE_BUILD_TYPE STREQUAL "Debug")
             # Enable Hot Reload for debug builds
             target_link_options(${PROJECT_NAME} PRIVATE $<$<CONFIG:Debug>:/INCREMENTAL>)

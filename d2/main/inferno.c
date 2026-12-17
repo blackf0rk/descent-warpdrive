@@ -329,8 +329,9 @@ int main(int argc, char *argv[])
 
 	setbuf(stdout, NULL); // unbuffered output via printf
 #ifdef _WIN32
-	freopen( "CON", "w", stdout );
-	freopen( "CON", "w", stderr );
+	// The game has no console of its own, so the help goes to the one it was typed in. The rest is in gamelog.txt
+	if (GameArg.SysShowCmdHelp && AttachConsole(ATTACH_PARENT_PROCESS))
+		freopen( "CONOUT$", "w", stdout );
 #endif
 
 	if (GameArg.SysShowCmdHelp) {
