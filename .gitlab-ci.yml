@@ -5,9 +5,18 @@
 # Signed on warpdrive and tags, with the group's protected variables: AZURE_TENANT_ID, AZURE_CLIENT_ID and
 # AZURE_CLIENT_SECRET for Windows; APPLE_API_KEY (a file), APPLE_API_KEY_ID and APPLE_API_ISSUER for the Mac, which also
 # needs the Developer ID in the Mac's keychain. What a release says on GitHub is its tag's message.
+variables:
+  PIPELINE_NAME: Trial builds # what GitLab's list of pipelines calls one, unless a rule below says otherwise
+
 workflow:
+  name: $PIPELINE_NAME
   rules:
     - if: $CI_COMMIT_TAG =~ /^v\d/
+      variables:
+        PIPELINE_NAME: Game release
+    - if: $CI_COMMIT_BRANCH == "warpdrive"
+      variables:
+        PIPELINE_NAME: GitHub sync
     - if: $CI_COMMIT_BRANCH
 
 stages: [build, installer, publish]
