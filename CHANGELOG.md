@@ -6,6 +6,23 @@ changes land, under New, Improved or Fixed; a release gives them its version and
 A note is a line starting `- `: its title, in a player's words. Indented lines right under it carry on the title; a body,
 if it needs one, is indented lines after a blank line.
 
+## Unreleased
+
+### New
+
+- Portal options for hosts
+
+  Everyone sees all portals, players can only use their own, no seeing through them, and everyone sees or hears them being
+  fired. They're under Advanced netgame options. It's the usual rules until you change them, and then your next game has
+  yours. Everyone in a game needs this version.
+
+### Fixed
+
+- Windows: netgames don't drop everyone a minute after the game's started
+
+  Anyone who started the game and was in a netgame within about a minute lost touch with everybody else in it.
+- A player's portal doesn't jump back to where it was for a moment when the connection's bad
+
 ## 0.6 (2026-12-18)
 
 ### Improved

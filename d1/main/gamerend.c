@@ -51,6 +51,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "mission.h"
 #include "gameseq.h"
 #include "args.h"
+#include "portal.h"
 
 #ifdef OGL
 #include "ogl_init.h"
@@ -248,6 +249,7 @@ void show_netplayerinfo()
 
 	// player information (name, kills, ping, game efficiency)
 	set_font_newline(); 	
+	gr_printf(x,y+LINE_SPACING,"portals: %s",portal_rules_text(Netgame.PortalRules));
 	y+=LINE_SPACING*3;
 	gr_printf(x,y,"player");
 	if (Game_mode & GM_MULTI_COOP)

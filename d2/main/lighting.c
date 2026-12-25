@@ -522,7 +522,7 @@ void set_dynamic_light(void)
 	}
 
 	for (objnum = 0; objnum < PORTAL_BOLTS; objnum++)
-		if (Portal_bolts[objnum].active) {
+		if (Portal_bolts[objnum].active && portal_bolt_seen(&Portal_bolts[objnum])) {
 			g3s_lrgb light;
 
 			portal_bolt_light(&Portal_bolts[objnum], &light);

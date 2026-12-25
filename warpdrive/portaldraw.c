@@ -3,7 +3,8 @@
  *
  * Through the hole is the level itself, drawn again from where the eye would be if it carried on out of the other end.
  * The stencil buffer keeps that inside the hole: a pixel's number is how many portals it's seen through. Portals seen
- * through portals go PORTAL_DEPTH deep and PORTAL_VIEWS in all, then they're shown shut.
+ * through portals go PORTAL_DEPTH deep and PORTAL_VIEWS in all, then they're shown shut. So are they all if the host says
+ * they can't be seen through.
  *
  * The ring is what the ship fired: a lumpy tube of plasma that has burnt its way into the wall, with charges racing round
  * it, arcs jumping off it over the rock, and the scorch mark it left. Its textures are made here, in the game's palette
@@ -82,7 +83,7 @@ typedef struct portal_view
 static struct { portal at; fix64 start; } Flashes[MAX_FLASHES];
 static int Next_flash;
 
-#define MAX_SPLASHES    4
+#define MAX_SPLASHES    8
 #define SPLASH_TIME     0.35f
 static struct { vms_vector pos, norm; fix64 start; int end, on; } Splashes[MAX_SPLASHES]; // where bolts have hit
 static int Next_splash;
@@ -90,17 +91,17 @@ static int Next_splash;
 static const float Hue[PORTAL_ENDS][3] = { { 0.20f, 0.52f, 1.0f }, { 1.0f, 0.34f, 0.02f } };
 static const float Hot[2][3] = { { 0.55f, 0.90f, 1.0f }, { 1.0f, 0.78f, 0.25f } }; // where it's hottest
 
-static portal Last[PORTAL_ENDS];      // as last drawn, to tell when one has been placed
-static fix64 Placed[PORTAL_ENDS], Surge;
-static int Views_left;
+static portal Last[MAX_PLAYERS][PORTAL_ENDS]; // as last drawn, to tell when one has been placed
+static fix64 Placed[MAX_PLAYERS][PORTAL_ENDS], Surge[MAX_PLAYERS];
+static int Views_left, Views_kept;    // and how many of those are for portals in plain sight that haven't been drawn yet
 #ifdef PORTAL_TEST
 double portal_draw_ms;
-int portal_draw_views;
+int portal_draw_views, portal_draw_others;
 #endif
 
-void portal_surge(void)
+void portal_surge(int owner)
 {
-	Surge = GameTime64;
+	Surge[owner] = GameTime64;
 }
 
 void portal_flash_at(const portal *p)
@@ -114,6 +115,7 @@ void portal_flashes_clear(void)
 {
 	memset(Flashes, 0, sizeof(Flashes));
 	memset(Splashes, 0, sizeof(Splashes));
+	memset(Surge, 0, sizeof(Surge)); // the game's clock starts again on a new level
 }
 
 void portal_splash_at(const vms_vector *pos, const vms_vector *norm, int end)
@@ -555,7 +557,7 @@ static void draw_bolts(const portal_view *v, int depth_buffer, int eye_seg)
 		const float *hue = Hue[b->end], *hot = Hot[b->end];
 		float tail = min(f2fl(b->tail), TAIL_LENGTH), beat = 1 + 0.12f * sinf(t * 47);
 
-		if (!b->active || (!depth_buffer && !portal_clear_line(&v->eye, eye_seg, &b->pos)))
+		if (!b->active || !portal_bolt_seen(b) || (!depth_buffer && !portal_clear_line(&v->eye, eye_seg, &b->pos)))
 			continue;
 		// The tail winds round the line it's flying, like the plasma it'll be
 		for (k = 14; k > 0; k--)
@@ -857,27 +859,55 @@ static void draw_through(const portal *p, const portal *out, portal_view *v, con
 typedef float GLfloat;
 #endif
 
+// What was in sight, which homing missiles go by
+#ifdef DESCENT2
+#define OWN_VIEW 1 // the small views too: behind the ship, or from a missile
+typedef window_rendered_data seen_list;
+#else
+#define OWN_VIEW (Viewer == ConsoleObject)
+typedef struct seen_list { int n; short list[MAX_RENDERED_OBJECTS]; } seen_list;
+#endif
+
+static int Own_view;
+
+// Does this player get to see that one's pair?
+static int pair_seen(int pnum)
+{
+	return pnum == Player_num ? Own_view : portal_rules() & PORTALS_ALL_SEEN;
+}
+
 static void draw_portals(portal_view *v, const GLfloat *base, int depth, int stencil, int depth_buffer)
 {
-	portal_view part[PORTAL_ENDS];
-	int seen[PORTAL_ENDS], e;
+	struct { int owner, end; portal_view part; } seen[MAX_PLAYERS * PORTAL_ENDS];
+	int n = 0, i;
 
-	for (e = 0; e < PORTAL_ENDS; e++) // both first: drawing through one changes what's listed
+	for (i = 0; i < MAX_PLAYERS * PORTAL_ENDS; i++) // all of them first: drawing through one changes what's listed
 	{
-		part[e] = *v;
-		seen[e] = portal_get(Player_num, e)->active && in_sight(portal_get(Player_num, e), v, &part[e], depth_buffer);
-	}
-	for (e = 0; e < PORTAL_ENDS; e++)
-	{
-		const portal *p = portal_get(Player_num, e), *out = portal_get(Player_num, !e);
-		float out_t = ease(since(Placed[e]) / OPEN_TIME), open = 0, surge, scale, spin;
+		int owner = (Player_num + i / PORTAL_ENDS) % MAX_PLAYERS, end = i % PORTAL_ENDS; // the player's own before others'
 
-		if (!seen[e])
+		if (!portal_get(owner, end)->active || !pair_seen(owner))
 			continue;
+		seen[n].part = *v;
+		if (!in_sight(portal_get(owner, end), v, &seen[n].part, depth_buffer))
+			continue;
+		seen[n].owner = owner;
+		seen[n++].end = end;
+	}
+	for (i = 0; i < n; i++)
+	{
+		int owner = seen[i].owner, e = seen[i].end;
+		const portal *p = portal_get(owner, e), *out = portal_get(owner, !e);
+		float out_t = ease(since(Placed[owner][e]) / OPEN_TIME), open = 0, surge, scale, spin;
+
+		if (!depth)
+			Views_kept = portal_rules() & PORTALS_ALL_SEEN ? n - 1 - i : 0;
+#ifdef PORTAL_TEST
+		portal_draw_others += owner != Player_num;
+#endif
 		if (out->active)
-			open = ease((since(max(Placed[0], Placed[1])) - OPEN_TIME * 0.6f) / OPEN_TIME);
-		surge = since(Surge) / SURGE_TIME;
-		surge = Surge && surge < 1 ? (1 - surge) * (1 - surge) * 0.8f : 0;
+			open = ease((since(max(Placed[owner][0], Placed[owner][1])) - OPEN_TIME * 0.6f) / OPEN_TIME);
+		surge = since(Surge[owner]) / SURGE_TIME;
+		surge = Surge[owner] && surge < 1 ? (1 - surge) * (1 - surge) * 0.8f : 0;
 		scale = 0.25f + 0.75f * out_t;
 		spin = (e == PORTAL_BLUE ? 1 : -1) * ((out_t - 1) * 0.6f + f2fl((fix)(GameTime64 % (F1_0*80))) / 80);
 
@@ -887,10 +917,10 @@ static void draw_portals(portal_view *v, const GLfloat *base, int depth, int ste
 #endif
 		draw_ring(p, e, scale, spin, out->active, surge, depth);
 #ifdef OGL
-		if (open > 0 && stencil && depth < PORTAL_DEPTH && Views_left > 0)
+		if (open > 0 && stencil && depth < PORTAL_DEPTH && Views_left > (depth ? Views_kept : 0))
 		{
 			Views_left--;
-			draw_through(p, out, v, &part[e], base, depth, HOLE * scale * open);
+			draw_through(p, out, v, &seen[i].part, base, depth, HOLE * scale * open);
 			if (open < 1)
 				draw_shut(p, e, open, scale, 1);
 			draw_spill(p, e, scale, surge);
@@ -922,39 +952,36 @@ static double now_ms(void)
 }
 #endif
 
-// What was in sight, which homing missiles go by
-#ifdef DESCENT2
-#define OWN_VIEW 1 // the small views too: behind the ship, or from a missile
-typedef window_rendered_data seen_list;
-#else
-#define OWN_VIEW (Viewer == ConsoleObject)
-typedef struct seen_list { int n; short list[MAX_RENDERED_OBJECTS]; } seen_list;
-#endif
-
 void portals_render(void)
 {
 	portal_view v;
 	object *viewer = Viewer;
 	vms_vector eye = Viewer_eye;
-	int e, any = 0, flashing = 0, depth_buffer = 1, demo = Newdemo_state, stencil = 0;
+	int e, pnum, any = 0, flashing = 0, depth_buffer = 1, demo = Newdemo_state, stencil = 0;
 	static seen_list seen;
 	static GLfloat base[16];
 
 	for (e = 0; e < MAX_FLASHES; e++)
 		flashing |= Flashes[e].at.active;
 	for (e = 0; e < PORTAL_BOLTS; e++)
-		flashing |= Portal_bolts[e].active;
+		flashing |= Portal_bolts[e].active && portal_bolt_seen(&Portal_bolts[e]);
 	for (e = 0; e < MAX_SPLASHES; e++)
 		flashing |= Splashes[e].on;
-	for (e = 0; e < PORTAL_ENDS && Newdemo_state != ND_STATE_PLAYBACK && !is_observer() && OWN_VIEW; e++)
-	{
-		const portal *p = portal_get(Player_num, e);
+	Own_view = OWN_VIEW && !is_observer();
+#ifdef PORTAL_TEST
+	portal_draw_views = portal_draw_others = 0;
+#endif
+	for (pnum = 0; pnum < MAX_PLAYERS && Newdemo_state != ND_STATE_PLAYBACK; pnum++)
+		for (e = 0; e < PORTAL_ENDS && pair_seen(pnum); e++)
+		{
+			const portal *p = portal_get(pnum, e);
+			portal *last = &Last[pnum][e];
 
-		if (p->active && (!Last[e].active || memcmp(&p->pos, &Last[e].pos, sizeof(p->pos))))
-			Placed[e] = GameTime64;
-		Last[e] = *p;
-		any |= p->active;
-	}
+			if (p->active && (!last->active || memcmp(&p->pos, &last->pos, sizeof(p->pos))))
+				Placed[pnum][e] = GameTime64;
+			*last = *p;
+			any |= p->active;
+		}
 	if (!any && !flashing)
 		return;
 	make_textures();
@@ -969,7 +996,7 @@ void portals_render(void)
 #ifdef OGL
 	// "Classic depth ordering" draws without a depth buffer: no seeing through them there
 	depth_buffer = !GameCfg.ClassicDepth || (Game_mode & GM_MULTI);
-	if (any && depth_buffer)
+	if (any && depth_buffer && (portal_rules() & PORTALS_SEE_THROUGH))
 	{
 		GLint bits = 0;
 

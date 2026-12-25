@@ -2706,6 +2706,30 @@ multi_do_remobj(const ubyte *buf)
 
 }
 
+// The host has let this player back in, with the game started again: the others may not have missed them yet. Its messages
+// and portals are counted from the start again, and going by the old count they'd be taken for ones already had.
+void multi_send_returned(int pnum)
+{
+	ubyte buf[2];
+
+	buf[0] = MULTI_RETURNED;
+	buf[1] = pnum;
+	multi_send_data(buf, 2, 2);
+}
+
+static void multi_do_returned(const ubyte *buf)
+{
+	int pnum = buf[1];
+
+	if (pnum >= MAX_PLAYERS || pnum == Player_num || multi_i_am_master())
+		return;
+	portals_clear(pnum);
+#ifdef USE_UDP
+	if (multi_protocol == MULTI_PROTO_UDP)
+		net_udp_disconnect_player(pnum); // only forgets which of its messages were had
+#endif
+}
+
 void multi_disconnect_player(int pnum)
 {
 	int i, n = 0;
@@ -7080,6 +7104,10 @@ multi_process_data(const ubyte *buf, int len)
 			if (!Endlevel_sequence) multi_do_portals(buf); break;
 		case MULTI_PORTAL_WARP:
 			if (!Endlevel_sequence) multi_do_portal_warp(buf); break;
+		case MULTI_PORTAL_SHOT:
+			if (!Endlevel_sequence) multi_do_portal_shot(buf); break;
+		case MULTI_RETURNED:
+			multi_do_returned(buf); break;
 		default:
 			Int3();
 	}

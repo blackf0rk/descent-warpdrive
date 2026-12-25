@@ -2,7 +2,9 @@
  * Descent Warpdrive. What portals sound like: one fired, one landing on a wall, one that's open, and a ship going through.
  *
  * The first three are stereo and 16 bit, unlike the game's own sounds (digi_mixer.c plays those as they are), and come out
- * of the program itself, which warpdrive/sounds is built into. Only the player whose it is hears them, as only they know where it is.
+ * of the program itself, which warpdrive/sounds is built into. Only the player whose it is hears them, as only they know
+ * where it is, unless the host lets everyone hear one fired and landing (PORTALS_SHOTS_HEARD). An open one is always only
+ * theirs to hear.
  */
 
 #ifdef _WIN32
@@ -256,9 +258,15 @@ void portal_sounds_load(void)
 	Ids[PORTAL_SOUND_OPEN] = load_built_in(303);
 }
 
-void portal_sound_fired(void)
+// Somebody else's is heard from where they are
+void portal_sound_fired(const portal_bolt *b)
 {
-	digi_play_sample(Ids[PORTAL_SOUND_FIRE], F1_0);
+	vms_vector pos = b->pos;
+
+	if (b->owner == Player_num)
+		digi_play_sample(Ids[PORTAL_SOUND_FIRE], F1_0);
+	else
+		digi_link_sound_to_pos(Ids[PORTAL_SOUND_FIRE], b->seg, 0, &pos, 0, F1_0);
 }
 
 // It's heard from the wall it opens on

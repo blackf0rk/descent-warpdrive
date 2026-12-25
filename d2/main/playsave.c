@@ -48,6 +48,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "strio.h"
 #include "physfsx.h"
 #include "args.h"
+#include "portal.h"
 #include "vers_id.h"
 #include "newdemo.h"
 #include "gauges.h"
@@ -1326,6 +1327,8 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 				ng->ReducedFlash = strtol(value, NULL, 10);
 			else if (!strcmp(token, "DisableGaussSplash"))
 				ng->DisableGaussSplash = strtol(value, NULL, 10);
+			else if (!strcmp(token, "PortalRules"))
+				ng->PortalRules = portal_rules_read(value);
 #ifdef USE_TRACKER
 			else if (!strcmp(token, "Tracker"))
 				ng->Tracker = strtol(value, NULL, 10);
@@ -1400,6 +1403,7 @@ int write_netgame_settings_file(const char *filename, netgame_info *ng, int no_n
 	PHYSFSX_printf(file, "AllowCustomModelsTextures=%i\n", ng->AllowCustomModelsTextures);
 	PHYSFSX_printf(file, "ReducedFlash=%i\n", ng->ReducedFlash);
 	PHYSFSX_printf(file, "DisableGaussSplash=%i\n", ng->DisableGaussSplash);
+	PHYSFSX_printf(file, "PortalRules=%i\n", ng->PortalRules);
 	
 #ifdef USE_TRACKER
 	PHYSFSX_printf(file, "Tracker=%i\n", ng->Tracker);

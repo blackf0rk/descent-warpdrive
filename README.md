@@ -49,6 +49,7 @@ Yes, you can watch yourself, too:
 ## Good to know
 
 - **Other keys, mouse or joystick:** Options > Controls > Customize, then **Fire portal 1** and **Fire portal 2**.
+- **Hosting?** Change the portal rules under **Advanced netgame options**: who sees them, who can use them, and more.
 - **No installer, please:** here's a [zip for Windows](https://enspiar.com/descent-warpdrive/download/windows-zip).
 - **Runs on:** Windows 10, macOS 11, or a 64-bit Linux from 2022, or newer.
 

@@ -538,7 +538,7 @@ int object_is_trackable(int track_goal, object *tracker, fix *dot)
 	}
 
 	// Through a portal, then?
-	if (portal_sees(&tracker->pos, tracker->segnum, objp, &vector_to_goal)) {
+	if (portal_sees(portal_user(tracker), &tracker->pos, tracker->segnum, objp, &vector_to_goal)) {
 		vms_vector where = vector_to_goal;
 		fix dot_there;
 
@@ -705,7 +705,7 @@ int find_homing_object_complete(vms_vector *curpos, object *tracker, int track_o
 		}
 
 		// Or is it in sight through a portal?
-		if (!is_proximity && portal_sees(curpos, tracker->segnum, curobjp, &vec_to_curobj)) {
+		if (!is_proximity && portal_sees(portal_user(tracker), curpos, tracker->segnum, curobjp, &vec_to_curobj)) {
 			vms_vector where = vec_to_curobj;
 
 			vm_vec_sub2(&vec_to_curobj, curpos);
@@ -1415,7 +1415,7 @@ int create_homing_missile(object *objp, int goal_obj, int objtype, int make_soun
 		vms_vector where;
 
 		// Toward it, or the portal it's in sight through
-		if (object_to_object_visibility(objp, &Objects[goal_obj], FQ_TRANSWALL) || !portal_sees(&objp->pos, objp->segnum, &Objects[goal_obj], &where))
+		if (object_to_object_visibility(objp, &Objects[goal_obj], FQ_TRANSWALL) || !portal_sees(portal_user(objp), &objp->pos, objp->segnum, &Objects[goal_obj], &where))
 			where = Objects[goal_obj].pos;
 		vm_vec_sub(&vector_to_goal, &where, &objp->pos);
 		vm_vec_normalize_quick(&vector_to_goal);
@@ -1484,7 +1484,7 @@ void create_smart_children(object *objp, int num_smart_children)
 
 					dist = vm_vec_dist_quick(&objp->pos, &curobjp->pos);
 					oovis = dist < MAX_SMART_DISTANCE && object_to_object_visibility(objp, curobjp, FQ_TRANSWALL);
-					if (!oovis && portal_sees(&objp->pos, objp->segnum, curobjp, &where)) // through a portal
+					if (!oovis && portal_sees(portal_user(objp), &objp->pos, objp->segnum, curobjp, &where)) // through a portal
 						oovis = vm_vec_dist_quick(&objp->pos, &where) < MAX_SMART_DISTANCE;
 
 					if (oovis) { //object_to_object_visibility(objp, curobjp, FQ_TRANSWALL)) {

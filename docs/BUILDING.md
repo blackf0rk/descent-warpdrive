@@ -14,6 +14,7 @@ With the Visual Studio 2022 build tools, their vcpkg and PowerShell 7:
     pwsh tool/test.ps1 -Hum -Sound  # records an open portal from further and further off
     pwsh tool/test.ps1 -Pics     # pictures for the readme; -Film for the moving one
     pwsh tool/test.ps1 -Quick    # two games, straight to one shooting the other through a portal
+    pwsh tool/test.ps1 -Rules 16,23,9,30  # two games for each of these, checking what a host's portal options do
 
 For Descent 2, add `-D2` to `build.ps1` and `test.ps1`; it all goes in `build\d2`.
 

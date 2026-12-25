@@ -322,7 +322,7 @@ int omega_cleanup(object *weapon)
 		return 0;
 
 	if (Objects[parent_num].signature == parent_sig)
-		if (!portal_within(&Objects[parent_num].pos, &weapon->pos, MAX_OMEGA_DIST))
+		if (!portal_within(portal_user(weapon), &Objects[parent_num].pos, &weapon->pos, MAX_OMEGA_DIST))
 		{
 			obj_delete(weapon-Objects);
 			return 1;
@@ -342,14 +342,14 @@ int ok_to_do_omega_damage(object *weapon)
 		return 1;
 
 	if (Objects[parent_num].signature == parent_sig)
-		if (!portal_within(&Objects[parent_num].pos, &weapon->pos, MAX_OMEGA_DIST))
+		if (!portal_within(portal_user(weapon), &Objects[parent_num].pos, &weapon->pos, MAX_OMEGA_DIST))
 			return 0;
 
 	return 1;
 }
 
-// Where this object looks to be from here: where it is, or in a portal it's in sight through
-static void seen_at(vms_vector *from, int segnum, int objnum, vms_vector *where)
+// Where this object looks to be from here: where it is, or in a portal it's in sight through that this player can use
+static void seen_at(int user, vms_vector *from, int segnum, int objnum, vms_vector *where)
 {
 	fvi_query fq;
 	fvi_info hit;
@@ -361,7 +361,7 @@ static void seen_at(vms_vector *from, int segnum, int objnum, vms_vector *where)
 	fq.thisobjnum = -1;
 	fq.ignore_obj_list = NULL;
 	fq.flags = FQ_TRANSWALL;
-	if (segnum == -1 || find_vector_intersection(&fq, &hit) == HIT_NONE || !portal_sees(from, segnum, &Objects[objnum], where))
+	if (segnum == -1 || find_vector_intersection(&fq, &hit) == HIT_NONE || !portal_sees(user, from, segnum, &Objects[objnum], where))
 		*where = Objects[objnum].pos;
 }
 
@@ -440,7 +440,7 @@ void create_omega_blobs(int firing_segnum, vms_vector *firing_pos, vms_vector *g
 
 		// goal_pos is where it looks to be from the gun. Past a portal, what's there is at the other end
 		way = vec_to_goal;
-		if (!portal_carry(firing_pos, firing_segnum, &temp_pos, &way, &segnum))
+		if (!portal_carry(portal_user(parent_objp), firing_pos, firing_segnum, &temp_pos, &way, &segnum))
 			segnum = find_point_seg(&temp_pos, last_segnum);
 		if (segnum != -1) {
 			object *objp;
@@ -619,7 +619,7 @@ void do_omega_stuff(object *parent_objp, vms_vector *firing_pos, object *weapon_
 		if (fate == HIT_WALL)
 			portal_reach(firing_pos, firing_segnum, &goal_pos, MAX_OMEGA_DIST, parent_objp); // on through a portal there
 	} else
-		seen_at(firing_pos, firing_segnum, lock_objnum, &goal_pos);
+		seen_at(portal_user(parent_objp), firing_pos, firing_segnum, lock_objnum, &goal_pos);
 
 	//	This is where we create a pile of omega blobs!
 	create_omega_blobs(firing_segnum, firing_pos, &goal_pos, parent_objp);
@@ -978,7 +978,7 @@ int object_is_trackable(int track_goal, object *tracker, fix *dot)
 	}
 
 	// Through a portal, then?
-	if (portal_sees(&tracker->pos, tracker->segnum, objp, &vector_to_goal)) {
+	if (portal_sees(portal_user(tracker), &tracker->pos, tracker->segnum, objp, &vector_to_goal)) {
 		vms_vector where = vector_to_goal;
 		fix dot_there;
 
@@ -1217,7 +1217,7 @@ int find_homing_object_complete(vms_vector *curpos, object *tracker, int track_o
 		}
 
 		// Or is it in sight through a portal?
-		if (!is_proximity && portal_sees(curpos, tracker->segnum, curobjp, &vec_to_curobj)) {
+		if (!is_proximity && portal_sees(portal_user(tracker), curpos, tracker->segnum, curobjp, &vec_to_curobj)) {
 			vms_vector where = vec_to_curobj;
 
 			vm_vec_sub2(&vec_to_curobj, curpos);
@@ -2047,7 +2047,7 @@ int create_homing_missile(object *objp, int goal_obj, int objtype, int make_soun
 	} else {
 		vms_vector where;
 
-		seen_at(&objp->pos, objp->segnum, goal_obj, &where);
+		seen_at(portal_user(objp), &objp->pos, objp->segnum, goal_obj, &where);
 		vm_vec_normalized_dir_quick(&vector_to_goal, &where, &objp->pos);
 		make_random_vector(&random_vector);
 		vm_vec_scale_add2(&vector_to_goal, &random_vector, F1_0/4);
@@ -2140,7 +2140,7 @@ void create_smart_children(object *objp, int num_smart_children)
 
 					dist = vm_vec_dist_quick(&objp->pos, &curobjp->pos);
 					oovis = dist < MAX_SMART_DISTANCE && object_to_object_visibility(objp, curobjp, FQ_TRANSWALL);
-					if (!oovis && portal_sees(&objp->pos, objp->segnum, curobjp, &where)) // through a portal
+					if (!oovis && portal_sees(portal_user(objp), &objp->pos, objp->segnum, curobjp, &where)) // through a portal
 						oovis = vm_vec_dist_quick(&objp->pos, &where) < MAX_SMART_DISTANCE;
 
 					if (oovis) { //object_to_object_visibility(objp, curobjp, FQ_TRANSWALL)) {

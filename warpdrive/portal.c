@@ -2,11 +2,12 @@
  * Descent Warpdrive
  *
  * Each player can have one pair of portals: two round openings on walls, joined to each other. Anyone can fly through
- * anyone's, but each player only sees their own.
+ * anyone's, but each player only sees their own. That's unless the host says otherwise (Netgame.PortalRules, portal.h).
  *
  * Every player's game knows about all the portals (it has to: each game moves its own ship), and only draws its own
  * player's. The owner's game decides where theirs are and tells the others (MULTI_PORTALS); whoever's ship goes
- * through one moves itself, and tells the others so they can show the flash (MULTI_PORTAL_WARP).
+ * through one moves itself, and tells the others so they can show the flash (MULTI_PORTAL_WARP). If the host lets everyone
+ * see or hear them being fired, they're told of each bolt too (MULTI_PORTAL_SHOT) and fly it themselves, to the same wall.
  */
 
 #include <stdio.h>
@@ -57,15 +58,17 @@
 
 static portal Portals[MAX_PLAYERS][PORTAL_ENDS];
 static fix64 Next_place_time, Next_keepalive;
-portal_bolt Portal_bolts[PORTAL_BOLTS]; // fired and not there yet. Like the portals, they're only this player's to see.
+portal_bolt Portal_bolts[PORTAL_BOLTS]; // fired and not there yet
 int Portal_warps;
 static void load_warp_sound(void);
 
 #ifdef NETWORK
 static ubyte Own_seq;                 // goes up each time ours change
-static ubyte Seq[MAX_PLAYERS], Seq_known[MAX_PLAYERS];
+static ubyte Seq[MAX_PLAYERS], Seq_known[MAX_PLAYERS], Stale[MAX_PLAYERS];
+static portal Before[MAX_PLAYERS][PORTAL_ENDS]; // each player's as they were until they last changed
 static void multi_send_portals(int keepalive);
 static void multi_send_portal_warp(int owner, int end);
+static void multi_send_portal_shot(const portal_bolt *b);
 #endif
 
 const portal *portal_get(int pnum, int end)
@@ -73,13 +76,99 @@ const portal *portal_get(int pnum, int end)
 	return &Portals[pnum][end];
 }
 
+int portal_rules(void)
+{
+	return (Game_mode & GM_MULTI) ? Netgame.PortalRules : PORTALS_USUAL;
+}
+
+// In a few words, for the screens that list a game's settings
+const char *portal_rules_text(int rules)
+{
+	static const char *const shots[] = { "hidden", "seen", "heard", "seen+heard" };
+	static char text[80];
+
+	snprintf(text, sizeof(text), "see %s%s, use %s, shots %s", (rules & PORTALS_ALL_SEEN) ? "all" : "yours", (rules & PORTALS_SEE_THROUGH) ? "" : " (solid)",
+		(rules & PORTALS_OWN_ONLY) ? "yours" : "all", shots[rules & (PORTALS_SHOTS_SEEN | PORTALS_SHOTS_HEARD)]);
+	return text;
+}
+
+// From a settings file, where anything could be written: the usual ones if it isn't a set of these
+int portal_rules_read(const char *text)
+{
+	char *end;
+	long rules = strtol(text, &end, 10);
+
+	return end == text || rules < 0 || rules > PORTALS_EVERY_RULE ? PORTALS_USUAL : (int)rules;
+}
+
+int portal_user(const object *o)
+{
+	if (o->type == OBJ_WEAPON)
+	{
+		int parent = o->ctype.laser_info.parent_num;
+
+		if (o->ctype.laser_info.parent_type != OBJ_PLAYER || parent < 0 || parent > Highest_object_index)
+			return -1;
+		o = &Objects[parent];
+	}
+	return o->type == OBJ_PLAYER || o->type == OBJ_GHOST ? o->id : -1; // a ghost's a player who's dead or gone
+}
+
+static int can_use(int user, int owner)
+{
+	return user == owner || !(portal_rules() & PORTALS_OWN_ONLY);
+}
+
+int portal_bolt_seen(const portal_bolt *b)
+{
+	return b->owner == Player_num || (portal_rules() & PORTALS_SHOTS_SEEN);
+}
+
+// Take away any this player has in the air: were there any?
+static int clear_bolts(int pnum)
+{
+	int i, any = 0;
+
+	for (i = 0; i < PORTAL_BOLTS; i++)
+		if (Portal_bolts[i].active && Portal_bolts[i].owner == pnum)
+		{
+			Portal_bolts[i].active = 0;
+			any = 1;
+		}
+	return any;
+}
+
+// Room for one more of this player's. With as many in the air as they can have, it takes the oldest's.
+static portal_bolt *free_bolt(int owner)
+{
+	int from = owner == Player_num ? 0 : PORTAL_BOLTS_OWN, to = owner == Player_num ? PORTAL_BOLTS_OWN : PORTAL_BOLTS, i, n = 0;
+	portal_bolt *unused = NULL, *oldest = NULL;
+
+	for (i = from; i < to; i++)
+	{
+		portal_bolt *b = &Portal_bolts[i];
+
+		if (!b->active)
+			unused = unused ? unused : b;
+		else if (b->owner == owner)
+		{
+			n++;
+			if (!oldest || b->gone > oldest->gone)
+				oldest = b;
+		}
+	}
+	return n < PORTAL_BOLTS_OWN && unused ? unused : oldest;
+}
+
 void portals_clear(int pnum)
 {
 	if (pnum < 0 || pnum >= MAX_PLAYERS)
 		return;
 	memset(Portals[pnum], 0, sizeof(Portals[pnum]));
+	clear_bolts(pnum);
 #ifdef NETWORK
-	Seq_known[pnum] = 0;
+	Seq_known[pnum] = Stale[pnum] = 0;
+	memset(Before[pnum], 0, sizeof(Before[pnum]));
 #endif
 }
 
@@ -99,8 +188,7 @@ void portals_new_level(void)
 
 void portals_drop_own(void)
 {
-	memset(Portal_bolts, 0, sizeof(Portal_bolts));
-	if (!Portals[Player_num][0].active && !Portals[Player_num][1].active)
+	if (!clear_bolts(Player_num) && !Portals[Player_num][0].active && !Portals[Player_num][1].active)
 		return;
 	portals_clear(Player_num);
 #ifdef NETWORK
@@ -188,23 +276,23 @@ static int portal_fits(const vms_vector *c, const vms_matrix *m, int seg)
 	return i != -1 && !point_near_wall(&p, i, ConsoleObject->size);
 }
 
-// Would it run into another, whoever's it is?
-static int portal_overlaps(const vms_vector *c, const vms_matrix *m, int end)
+// Would this one of a player's run into another, whoever's it is?
+static int portal_overlaps(const vms_vector *c, const vms_matrix *m, int pnum, int end)
 {
 	int p, e;
 
 	for (p = 0; p < MAX_PLAYERS; p++)
 		for (e = 0; e < PORTAL_ENDS; e++)
-			if (Portals[p][e].active && !(p == Player_num && e == end) &&
+			if (Portals[p][e].active && !(p == pnum && e == end) &&
 				vm_vec_dot(&Portals[p][e].orient.fvec, &m->fvec) > 0 &&
 				vm_vec_dist(&Portals[p][e].pos, c) < PORTAL_RADIUS*2)
 				return 1;
 	return 0;
 }
 
-// On from here, this way, through any portals on the line, until there's a wall or it's gone as far as is left. Returns 1
-// at a wall. Everything's moved along with it: up is a direction that goes with it.
-static int go(vms_vector *pos, int *seg, vms_vector *dir, vms_vector *up, fix *left, fvi_info *hit)
+// On from here, this way, through any portals on the line that this player can use, until there's a wall or it's gone as far
+// as is left. Returns 1 at a wall. Everything's moved along with it: up is a direction that goes with it.
+static int go(int user, vms_vector *pos, int *seg, vms_vector *dir, vms_vector *up, fix *left, fvi_info *hit)
 {
 	int tries, p, e, fate;
 
@@ -234,7 +322,7 @@ static int go(vms_vector *pos, int *seg, vms_vector *dir, vms_vector *up, fix *l
 			{
 				const portal *in = &Portals[p][e], *out = &Portals[p][!e];
 
-				if (!in->active || !out->active || vm_vec_dot(&hit->hit_wallnorm, &in->orient.fvec) < F1_0*9/10 ||
+				if (!in->active || !out->active || !can_use(user, p) || vm_vec_dot(&hit->hit_wallnorm, &in->orient.fvec) < F1_0*9/10 ||
 					!(hit->hit_side_seg == in->seg || find_connect_side(&Segments[in->seg], &Segments[hit->hit_side_seg]) != -1))
 					continue;
 				vm_vec_sub(&side, &hit->hit_pnt, &in->pos);
@@ -273,10 +361,8 @@ static int go(vms_vector *pos, int *seg, vms_vector *dir, vms_vector *up, fix *l
 	return 1;
 }
 
-// A bolt has hit this wall, going this way: does a portal open there? Nobody else is shown or told anything; the same
-// message covers a wall it doesn't fit on and one with somebody's portal already there, so which it was is for the
-// player to work out.
-static int land(int end, const fvi_info *at, const vms_vector *dir, const vms_vector *ship_up)
+// A bolt of this player's has hit this wall, going this way: does a portal open there, and where exactly?
+static int opens_at(int pnum, int end, const fvi_info *at, const vms_vector *dir, const vms_vector *ship_up, portal *p)
 {
 	vms_vector up, mid, to_mid, c;
 	vms_matrix m;
@@ -302,17 +388,26 @@ static int land(int end, const fvi_info *at, const vms_vector *dir, const vms_ve
 		for (i = 0; i <= PORTAL_FIT_STEPS && !ok; i++)
 		{
 			vm_vec_scale_add(&c, &hit.hit_pnt, &to_mid, F1_0 * i / PORTAL_FIT_STEPS);
-			ok = portal_fits(&c, &m, hit.hit_side_seg) && !portal_overlaps(&c, &m, end);
+			ok = portal_fits(&c, &m, hit.hit_side_seg) && !portal_overlaps(&c, &m, pnum, end);
 		}
 	}
 
 	if (!ok)
 		return 0;
 
-	Portals[Player_num][end].active = 1;
-	Portals[Player_num][end].seg = hit.hit_side_seg;
-	Portals[Player_num][end].pos = c;
-	Portals[Player_num][end].orient = m;
+	p->active = 1;
+	p->seg = hit.hit_side_seg;
+	p->pos = c;
+	p->orient = m;
+	return 1;
+}
+
+// One of this player's own. The same message covers a wall it doesn't fit on and one with somebody's portal already
+// there, so which it was is for the player to work out.
+static int land(int end, const fvi_info *at, const vms_vector *dir, const vms_vector *ship_up)
+{
+	if (!opens_at(Player_num, end, at, dir, ship_up, &Portals[Player_num][end]))
+		return 0;
 #ifdef NETWORK
 	if (Game_mode & GM_MULTI)
 		multi_send_portals(0);
@@ -329,7 +424,7 @@ int portal_place(int end)
 	fvi_info hit;
 	int seg = ConsoleObject->segnum;
 
-	return go(&pos, &seg, &dir, &up, &left, &hit) && land(end, &hit, &dir, &up);
+	return go(Player_num, &pos, &seg, &dir, &up, &left, &hit) && land(end, &hit, &dir, &up);
 }
 #endif
 
@@ -340,12 +435,10 @@ void portal_fire(int end)
 	fix left = PORTAL_RANGE;
 	fvi_info hit, end_hit;
 	vms_matrix m;
-	portal_bolt *b = &Portal_bolts[0];
+	portal_bolt *b = free_bolt(Player_num);
 	int seg = ConsoleObject->segnum, i;
 
-	for (i = 1; i < PORTAL_BOLTS && b->active; i++)
-		b = &Portal_bolts[i];
-	i = go(&pos, &seg, &dir, &up, &left, &end_hit);
+	i = go(Player_num, &pos, &seg, &dir, &up, &left, &end_hit);
 	vm_vec_scale_add(&aim, &ConsoleObject->pos, &ConsoleObject->orient.fvec, max(PORTAL_RANGE - left, F1_0));
 
 	vm_copy_transpose_matrix(&m, &ConsoleObject->orient);
@@ -371,7 +464,7 @@ void portal_fire(int end)
 
 		up = ConsoleObject->orient.uvec;
 		left = PORTAL_RANGE;
-		if (i && (!go(&to, &there, &way, &up, &left, &hit) || vm_vec_dist(&hit.hit_pnt, &end_hit.hit_pnt) > F1_0))
+		if (i && (!go(Player_num, &to, &there, &way, &up, &left, &hit) || vm_vec_dist(&hit.hit_pnt, &end_hit.hit_pnt) > F1_0))
 		{
 			b->pos = ConsoleObject->pos;
 			b->seg = ConsoleObject->segnum;
@@ -379,10 +472,84 @@ void portal_fire(int end)
 		}
 	}
 	b->up = ConsoleObject->orient.uvec;
+	b->owner = Player_num;
 	b->end = end;
 	b->active = 1;
-	portal_sound_fired();
+	portal_sound_fired(b);
+#ifdef NETWORK
+	if (portal_rules() & (PORTALS_SHOTS_SEEN | PORTALS_SHOTS_HEARD))
+		multi_send_portal_shot(b);
+#endif
 }
+
+// Somebody else's has hit this wall, and opened this portal there or none
+static void others_landed(const portal_bolt *b, const fvi_info *hit, const portal *opened)
+{
+	if (opened && (portal_rules() & PORTALS_SHOTS_HEARD))
+		portal_sound_landed(opened);
+	if (portal_bolt_seen(b))
+		portal_splash_at(&hit->hit_pnt, &hit->hit_wallnorm, b->end);
+#ifdef PORTAL_TEST
+	portaltest_others_landed(b, opened);
+#endif
+}
+
+#ifdef NETWORK
+// Is this bolt the one that has opened its end of its owner's pair where that is now? Then where did it hit? It flew by the
+// pair as that was before, and if that isn't known here, by none.
+static int opened_it(const portal_bolt *bolt, const portal *before, const portal *now, fvi_info *hit)
+{
+	portal kept[PORTAL_ENDS], by[2][PORTAL_ENDS], made = now[bolt->end], p;
+	int i, yes = 0;
+
+	memcpy(kept, Portals[bolt->owner], sizeof(kept)); // which before or now can be
+	memcpy(by[0], before, sizeof(by[0]));
+	memcpy(by[1], now, sizeof(by[1]));
+	by[1][bolt->end].active = 0;
+	for (i = 0; i < 2 && !yes; i++)
+	{
+		portal_bolt b = *bolt;
+		fix left = PORTAL_RANGE - b.gone;
+
+		memcpy(Portals[b.owner], by[i], sizeof(kept));
+		yes = left > 0 && go(b.owner, &b.pos, &b.seg, &b.dir, &b.up, &left, hit) && vm_vec_dot(&hit->hit_wallnorm, &made.orient.fvec) > F1_0*9/10 &&
+			(vm_vec_dist(&hit->hit_pnt, &made.pos) < PORTAL_RADIUS ||
+			(opens_at(b.owner, b.end, hit, &b.dir, &b.up, &p) && vm_vec_dist(&p.pos, &made.pos) < F1_0));
+	}
+	memcpy(Portals[bolt->owner], kept, sizeof(kept));
+	return yes;
+}
+
+// This player's pair is about to be this. What's open is down, and here too then, not on its way through what it has opened.
+static void land_theirs(int pnum, const portal *now)
+{
+	int e, i;
+
+	for (e = 0; e < PORTAL_ENDS; e++)
+	{
+		const portal *was = &Portals[pnum][e];
+		portal_bolt *b = NULL;
+		fvi_info hit, h;
+
+		if (!now[e].active || (was->active && !memcmp(&was->pos, &now[e].pos, sizeof(was->pos))))
+			continue;
+		for (i = PORTAL_BOLTS_OWN; i < PORTAL_BOLTS; i++)
+			if (Portal_bolts[i].active && Portal_bolts[i].owner == pnum && Portal_bolts[i].end == e && (!b || Portal_bolts[i].gone > b->gone) &&
+				opened_it(&Portal_bolts[i], Portals[pnum], now, &h))
+			{
+				b = &Portal_bolts[i];
+				hit = h;
+			}
+		if (!b)
+			continue;
+		b->active = 0;
+#ifdef PORTAL_TEST
+		portaltest_there_first++;
+#endif
+		others_landed(b, &hit, &now[e]);
+	}
+}
+#endif
 
 static void move_bolts(void)
 {
@@ -397,10 +564,22 @@ static void move_bolts(void)
 
 		if (!b->active)
 			continue;
+#ifdef PORTAL_TEST
+		if (b->owner != Player_num && portaltest_slow)
+			left /= 4;
+#endif
 		b->gone += left;
-		if (go(&b->pos, &b->seg, &b->dir, &b->up, &left, &hit))
+		if (go(b->owner, &b->pos, &b->seg, &b->dir, &b->up, &left, &hit))
 		{
 			b->active = 0;
+			if (b->owner != Player_num)
+			{
+				// Their game hasn't said yet, but it goes by the same walls and portals as this one
+				portal p;
+
+				others_landed(b, &hit, opens_at(b->owner, b->end, &hit, &b->dir, &b->up, &p) ? &p : NULL);
+				continue;
+			}
 			if (land(b->end, &hit, &b->dir, &b->up))
 				portal_sound_landed(&Portals[Player_num][b->end]);
 			else
@@ -431,8 +610,9 @@ void portals_frame(void)
 	int pressed = Controls.portal_blue_count || Controls.portal_orange_count;
 
 	Controls.portal_blue_count = Controls.portal_orange_count = 0;
-	if (!Endlevel_sequence)
-		move_bolts();
+	if (Endlevel_sequence)
+		memset(Portal_bolts, 0, sizeof(Portal_bolts));
+	move_bolts();
 
 #ifdef PORTAL_TEST
 	portaltest_frame();
@@ -516,7 +696,7 @@ static int flying_through(const object *obj, const mouth *m)
 // Is a ship or a weapon that's here, and about to move by this much, in the mouth of a portal or going into one?
 static int find_mouth(object *obj, const vms_vector *move, mouth *m)
 {
-	int p, e, weapon = obj->type == OBJ_WEAPON;
+	int p, e, weapon = obj->type == OBJ_WEAPON, user = portal_user(obj);
 	fix size = weapon ? max(obj->size, F1_0*2) : obj->size + BULGE;
 
 	if (weapon ? Endlevel_sequence || Newdemo_state == ND_STATE_PLAYBACK : obj->type != OBJ_PLAYER || (obj == ConsoleObject && !can_use_portals()))
@@ -530,7 +710,7 @@ static int find_mouth(object *obj, const vms_vector *move, mouth *m)
 
 			m->in = &Portals[p][e];
 			m->out = &Portals[p][!e];
-			if (!m->in->active || !m->out->active || vm_vec_dist_quick(&obj->pos, (vms_vector *)&m->in->pos) > PORTAL_RADIUS*4 + vm_vec_mag_quick((vms_vector *)move))
+			if (!m->in->active || !m->out->active || !can_use(user, p) || vm_vec_dist_quick(&obj->pos, (vms_vector *)&m->in->pos) > PORTAL_RADIUS*4 + vm_vec_mag_quick((vms_vector *)move))
 				continue;
 			where_at(m->in, &obj->pos, &m->off, &m->side);
 			in = -vm_vec_dot(move, &m->in->orient.fvec);
@@ -706,8 +886,7 @@ int portal_cross(object *obj, vms_vector *start_pos)
 	portal_flash(m.in, 0);
 	portal_flash(m.out, 0);
 	digi_play_sample(portal_sound(PORTAL_SOUND_WARP), F1_0); // all round the one going through; the others hear it from each end
-	if (m.owner == Player_num)
-		portal_surge();
+	portal_surge(m.owner);
 #ifdef NETWORK
 	if (Game_mode & GM_MULTI)
 	{
@@ -731,7 +910,7 @@ int portal_gun(const object *ship, vms_vector *pos, vms_vector *dir, int *seg)
 			fix ship_off, off;
 			fvi_info hit;
 
-			if (!in->active || !out->active)
+			if (!in->active || !out->active || !can_use(portal_user(ship), p))
 				continue;
 			where_at(in, &ship->pos, &ship_off, &there);
 			where_at(in, pos, &off, &side);
@@ -752,9 +931,9 @@ int portal_gun(const object *ship, vms_vector *pos, vms_vector *dir, int *seg)
 	return 0;
 }
 
-// Can something here see this object through a portal? Then where is it where it seems to be, in the opening: what a
-// homing missile steers for. Through one portal only, the nearest way if there are more.
-int portal_sees(const vms_vector *from, int seg, const object *target, vms_vector *where)
+// Can something here see this object through a portal this player can use? Then where is it where it seems to be, in the
+// opening: what a homing missile steers for. Through one portal only, the nearest way if there are more.
+int portal_sees(int user, const vms_vector *from, int seg, const object *target, vms_vector *where)
 {
 	fix nearest = 0;
 	int p, e, seen = 0;
@@ -768,7 +947,7 @@ int portal_sees(const vms_vector *from, int seg, const object *target, vms_vecto
 			fvi_info hit;
 			fvi_query fq;
 
-			if (!in->active || !out->active)
+			if (!in->active || !out->active || !can_use(user, p))
 				continue;
 			where_at(in, from, &off, &side);
 			where_at(out, &target->pos, &target_off, &target_side);
@@ -825,7 +1004,7 @@ int portal_any_open(void)
 
 // A point that looks to be straight ahead from here: if there's a portal on the way to it, where it really is, beyond the
 // other end. way is turned along with it. 0 if there's none.
-int portal_carry(const vms_vector *from, int seg, vms_vector *to, vms_vector *way, int *to_seg)
+int portal_carry(int user, const vms_vector *from, int seg, vms_vector *to, vms_vector *way, int *to_seg)
 {
 	vms_vector pos = *from, dir, turned = *way;
 	fvi_info hit;
@@ -837,7 +1016,7 @@ int portal_carry(const vms_vector *from, int seg, vms_vector *to, vms_vector *wa
 	left = vm_vec_normalize(&dir);
 	if (left <= 0)
 		return 0;
-	go(&pos, &seg, &dir, &turned, &left, &hit);
+	go(user, &pos, &seg, &dir, &turned, &left, &hit);
 	if (!Passed_through)
 		return 0;
 	*to = pos;
@@ -862,7 +1041,7 @@ void portal_reach(const vms_vector *from, int seg, vms_vector *to, fix most, con
 	ahead = dir;
 	Trace_flags = FQ_CHECK_OBJS | FQ_IGNORE_POWERUPS;
 	Trace_for = whose - Objects;
-	go(&pos, &seg, &dir, &up, &left, &hit);
+	go(portal_user(whose), &pos, &seg, &dir, &up, &left, &hit);
 	Trace_flags = 0;
 	Trace_for = -1;
 	if (Passed_through)
@@ -871,7 +1050,7 @@ void portal_reach(const vms_vector *from, int seg, vms_vector *to, fix most, con
 #endif
 
 // Are these no further apart than this, straight or through a portal?
-int portal_within(const vms_vector *a, const vms_vector *b, fix dist)
+int portal_within(int user, const vms_vector *a, const vms_vector *b, fix dist)
 {
 	int p, e;
 
@@ -879,7 +1058,7 @@ int portal_within(const vms_vector *a, const vms_vector *b, fix dist)
 		return 1;
 	for (p = 0; p < MAX_PLAYERS; p++)
 		for (e = 0; e < PORTAL_ENDS; e++)
-			if (Portals[p][e].active && Portals[p][!e].active &&
+			if (Portals[p][e].active && Portals[p][!e].active && can_use(user, p) &&
 				vm_vec_dist((vms_vector *)a, &Portals[p][e].pos) + vm_vec_dist(&Portals[p][!e].pos, (vms_vector *)b) <= dist + PORTAL_RADIUS*2)
 				return 1;
 	return 0;
@@ -939,14 +1118,19 @@ static void multi_send_portals(int keepalive)
 void multi_do_portals(const ubyte *buf)
 {
 	int pnum = buf[1], flags = buf[4], n = 5, e;
+	portal now[PORTAL_ENDS];
 
 	if (pnum >= MAX_PLAYERS || pnum == Player_num || buf[3] != (ubyte)Current_level_num)
 		return;
-	// A change that got lost is sent again, maybe after a later one has come. Keepalives aren't sent again.
-	if (!(flags & 4) && Seq_known[pnum] && (sbyte)(buf[2] - Seq[pnum]) < 0)
+	// A change that got lost is sent again, maybe after a later one has come. A keepalive isn't, but it can come late: two in
+	// a row that are behind and it's their count that's started again.
+	if (Seq_known[pnum] && (sbyte)(buf[2] - Seq[pnum]) < 0 && (!(flags & 4) || !Stale[pnum]++))
 		return;
+	Stale[pnum] = 0;
 	Seq[pnum] = buf[2];
 	Seq_known[pnum] = 1;
+	if (!(flags & 7)) // they've died, so what they had in the air is gone too
+		clear_bolts(pnum);
 
 	for (e = 0; e < PORTAL_ENDS; e++)
 	{
@@ -962,8 +1146,16 @@ void multi_do_portals(const ubyte *buf)
 		p.active = (flags & (1 << e)) && p.seg >= 0 && p.seg <= Highest_segment_index && (f.x || f.y || f.z);
 		if (p.active)
 			vm_vector_2_matrix(&p.orient, &f, &u, NULL);
-		Portals[pnum][e] = p;
+		now[e] = p;
 	}
+	if (!memcmp(now, Portals[pnum], sizeof(now)))
+		return;
+#ifdef PORTAL_TEST
+	portaltest_theirs(now);
+#endif
+	land_theirs(pnum, now);
+	memcpy(Before[pnum], Portals[pnum], sizeof(now));
+	memcpy(Portals[pnum], now, sizeof(now));
 }
 
 static void multi_send_portal_warp(int owner, int end)
@@ -985,8 +1177,80 @@ void multi_do_portal_warp(const ubyte *buf)
 		return;
 	portal_flash(&Portals[owner][0], 1);
 	portal_flash(&Portals[owner][1], 1);
-	if (owner == Player_num)
-		portal_surge();
+	portal_surge(owner);
+}
+
+// type, player, sequence (of the player's portals when it was fired), level, end, then where the bolt starts: segment (2
+// bytes), position, direction, which way is up
+static void multi_send_portal_shot(const portal_bolt *b)
+{
+	ubyte buf[MULTI_PORTAL_SHOT_LEN];
+	int n = 0;
+
+	buf[n++] = MULTI_PORTAL_SHOT;
+	buf[n++] = Player_num;
+	buf[n++] = Own_seq;
+	buf[n++] = (ubyte)Current_level_num;
+	buf[n++] = b->end;
+	PUT_INTEL_SHORT(buf + n, b->seg);
+	n += 2;
+	n += put_vec(buf + n, &b->pos);
+	n += put_vec(buf + n, &b->dir);
+	n += put_vec(buf + n, &b->up);
+	multi_send_data(buf, n, 2);
+}
+
+void multi_do_portal_shot(const ubyte *buf)
+{
+	portal_bolt b;
+	fvi_info hit;
+	int n = 5;
+
+#ifdef PORTAL_TEST
+	if (portaltest_hold(buf))
+		return;
+#endif
+	memset(&b, 0, sizeof(b));
+	b.active = 1;
+	b.owner = buf[1];
+	b.end = buf[4];
+	b.seg = (short)GET_INTEL_SHORT(buf + n);
+	n += 2;
+	n += get_vec(buf + n, &b.pos);
+	n += get_vec(buf + n, &b.dir);
+	n += get_vec(buf + n, &b.up);
+	if (!(portal_rules() & (PORTALS_SHOTS_SEEN | PORTALS_SHOTS_HEARD)) || b.owner >= MAX_PLAYERS || b.owner == Player_num ||
+		buf[3] != (ubyte)Current_level_num || b.end >= PORTAL_ENDS || b.seg < 0 || b.seg > Highest_segment_index ||
+		vm_vec_normalize(&b.dir) <= 0 || vm_vec_normalize(&b.up) <= 0 || (b.seg = find_point_seg(&b.pos, b.seg)) == -1)
+		return;
+
+	// Their portals have changed since: it got lost, and was sent again. If they've none now, they've died since. If it's
+	// what opened this one, it's down already.
+	if (Seq_known[b.owner] && (sbyte)(Seq[b.owner] - buf[2]) > 0)
+	{
+		const portal *now = Portals[b.owner];
+
+		if (!now[b.end].active && !now[!b.end].active)
+			return;
+		if (now[b.end].active && opened_it(&b, Before[b.owner], now, &hit))
+		{
+#ifdef PORTAL_TEST
+			portaltest_others_fired(&b);
+			portaltest_there_first++;
+#endif
+			if (portal_rules() & PORTALS_SHOTS_HEARD)
+				portal_sound_fired(&b);
+			others_landed(&b, &hit, &now[b.end]);
+			return;
+		}
+	}
+
+	*free_bolt(b.owner) = b;
+	if (portal_rules() & PORTALS_SHOTS_HEARD)
+		portal_sound_fired(&b);
+#ifdef PORTAL_TEST
+	portaltest_others_fired(&b);
+#endif
 }
 
 #endif

@@ -11,6 +11,7 @@
  *   -portal_test shots    fires every weapon at portals, alone
  *   -portal_test pics     takes pictures for the readme: portals from all over the level, one picture each
  *   -portal_test film     the same, but a run of pictures of firing a portal and flying through it, several times
+ * With PORTAL_TEST_RULES set, host and join check that the host's portal rules do what they say instead.
  * What happens goes to ptest.txt, in the folder it was started in.
  */
 
@@ -536,19 +537,22 @@ static int keys_checked(void)
 }
 
 // Sit a little way off an end, looking at it
+static int sit_at(const portal *p, int d);
+
 static void look_at(const portal *p)
 {
-	vms_vector pos, back;
+	vms_vector pos, back, front;
 	vms_matrix m;
 	int seg, d;
 
 	vm_vec_copy_scale(&back, &p->orient.fvec, -F1_0);
+	vm_vec_scale_add(&front, &p->pos, &p->orient.fvec, F1_0); // with nothing in between
 	for (d = 30; d > 6; d -= 2)
 	{
 		vm_vec_scale_add(&pos, &p->pos, &p->orient.fvec, d * F1_0);
 		vm_vec_scale_add2(&pos, &p->orient.rvec, d * F1_0 / 5);
 		seg = find_point_seg(&pos, p->seg);
-		if (seg != -1 && !point_near_wall(&pos, seg, ConsoleObject->size))
+		if (seg != -1 && !point_near_wall(&pos, seg, ConsoleObject->size) && room(&pos, seg, &front, F1_0/4))
 		{
 			put_ship(&pos, seg);
 			vm_vector_2_matrix(&m, &back, (vms_vector *)&p->orient.uvec, NULL);
@@ -556,6 +560,7 @@ static void look_at(const portal *p)
 			return;
 		}
 	}
+	sit_at(p, 12); // nowhere to the side has room: straight on, then
 }
 
 // Out of the other's way: as far off this player's pair as there's room
@@ -606,7 +611,7 @@ static void show(void)
 		if (step >= 6 && step < 12 && !flashed && GameTime64 > from + F1_0*3/4)
 		{
 			portal_flash_at(portal_get(Player_num, step % 2));
-			portal_surge();
+			portal_surge(Player_num);
 			flashed = 1;
 		}
 		return;
@@ -693,8 +698,11 @@ static void show(void)
 static int Shot, Shot_sig, Shot_crossed, Blobs_crossed, Blob_id = PLAYER_SMART_HOMING_ID;
 static vms_vector Shot_vel, Shot_want, Shot_at, Shot_out, Shot_went;
 
+static int Any_crossed;
+
 void portaltest_shot_crossed(object *obj)
 {
+	Any_crossed++;
 	if (obj->id == Blob_id)
 		Blobs_crossed++;
 	if (obj - Objects != Shot || obj->signature != Shot_sig || Shot_crossed++)
@@ -1601,6 +1609,421 @@ static void log_shooting(void)
 		}
 }
 
+// ---------------------------------------------------------------------------------------------------------------------
+// What the host's rules do. The host fires some portals, then leaves a pair for the other to look at, fly at and shoot at.
+
+#define RULES_SHOTS 12
+#define RULES_TRIES 10
+
+int portaltest_slow, portaltest_there_first;
+static int Rules_fired, Rules_landed, Rules_right, Rules_want_open, Rules_want_end;
+static portal Rules_want;
+static fix64 Rules_check, Rules_snap, Rules_release;
+static fix Rules_latest; // the longest the host's word on where one landed has taken
+static portal Rules_had[PORTAL_ENDS][4]; // where the host's have been, the latest first
+static int Rules_had_n[PORTAL_ENDS], Rules_had_then; // how many times each has moved, and that when the last shot was fired
+static int Rules_gone_since; // how many landed where the host's did, but it had moved again by then
+
+// A new pair of the host's
+void portaltest_theirs(const portal *now)
+{
+	int e;
+
+	for (e = 0; e < PORTAL_ENDS; e++)
+		if (memcmp(&now[e], &Rules_had[e][0], sizeof(portal)))
+		{
+			memmove(&Rules_had[e][1], &Rules_had[e][0], sizeof(Rules_had[e]) - sizeof(portal));
+			Rules_had[e][0] = now[e];
+			Rules_had_n[e]++;
+		}
+}
+static ubyte Rules_held[MULTI_PORTAL_SHOT_LEN];
+
+static int check(int ok, const char *what)
+{
+	pt_log("PTEST %s rules %d: %s\n", ok ? "ok" : "FAIL", portal_rules(), what);
+	return ok;
+}
+
+extern void digi_get_sound_loc(vms_matrix *listener, vms_vector *listener_pos, int listener_seg, vms_vector *sound_pos, int sound_seg, fix max_volume, int *volume, int *pan, fix max_distance);
+
+// How loud one of the host's has just been here, to go with what -Sound records: they fade with distance like any other
+static void note_volume(const char *what, int n, const vms_vector *at, int seg)
+{
+	vms_vector pos = *at;
+	int volume, pan;
+
+	digi_get_sound_loc(&Viewer->orient, &Viewer->pos, Viewer->segnum, &pos, seg, F1_0, &volume, &pan, F1_0*256);
+	pt_log("PTEST note shot %d %s %.0f away: volume %.2f\n", n, what, f2fl(vm_vec_dist(&pos, &Viewer->pos)), portal_rules() & PORTALS_SHOTS_HEARD ? f2fl(volume) : 0);
+}
+
+// In turn, the host's shots are as they are; so slow here that the portal they open is there first, as it can be with any
+// delay; and lost, then sent again once it's there
+int portaltest_hold(const ubyte *buf)
+{
+	static int told;
+
+	if (buf != Rules_held)
+	{
+		if (!getenv("PORTAL_TEST_RULES") || told++ % 3 != 2)
+			return 0;
+		memcpy(Rules_held, buf, sizeof(Rules_held));
+		Rules_release = GameTime64 + F1_0*3/4;
+		return 1;
+	}
+	return 0;
+}
+
+static void compare_landed(int last_chance);
+
+// To beside whoever fired it, looking along with it, for a picture
+void portaltest_others_fired(const portal_bolt *b)
+{
+	vms_vector side, pos, ahead;
+	int d, seg;
+
+	portaltest_slow = Rules_fired++ % 3 == 1;
+	compare_landed(1); // the one before
+	Rules_had_then = Rules_had_n[b->end];
+	note_volume("fired", Rules_fired, &b->pos, b->seg);
+	vm_vec_cross(&side, (vms_vector *)&b->dir, (vms_vector *)&b->up);
+	vm_vec_scale_add(&ahead, &b->pos, &b->dir, F1_0*40);
+	for (d = -10; d <= 10; d += 20)
+	{
+		vm_vec_scale_add(&pos, &b->pos, &side, d * F1_0);
+		seg = find_point_seg(&pos, b->seg);
+		if (seg == -1 || point_near_wall(&pos, seg, ConsoleObject->size))
+			continue;
+		put_ship(&pos, seg);
+		vm_vec_sub2(&ahead, &pos);
+		vm_vector_2_matrix(&ConsoleObject->orient, &ahead, (vms_vector *)&b->up, NULL);
+		Rules_snap = GameTime64 + F1_0/10;
+		break;
+	}
+}
+
+void portaltest_others_landed(const portal_bolt *b, const portal *opened)
+{
+	compare_landed(1); // the one before
+	Rules_landed++;
+	Rules_want_open = opened != NULL;
+	if (opened)
+	{
+		Rules_want = *opened;
+		note_volume("landed", Rules_landed, &opened->pos, opened->seg);
+	}
+	Rules_want_end = b->end;
+	Rules_check = GameTime64;
+}
+
+// Room to fly at it and shoot at it?
+static int roomy(const portal *p)
+{
+	int i, ok = 0;
+
+	for (i = 0; i < 40 && !ok; i++)
+		ok = line_up(p);
+	return ok && sit_at(p, 12) && !point_near_wall(&ConsoleObject->pos, ConsoleObject->segnum, ConsoleObject->size);
+}
+
+static int place_roomy_pair(void)
+{
+	int i;
+
+	for (i = 0; i < 60; i++)
+		if (place_somewhere(0) && place_somewhere(1) && roomy(portal_get(Player_num, 0)) && roomy(portal_get(Player_num, 1)))
+			return 1;
+	return 0;
+}
+
+// Fly at this player's pair, then shoot at it: how many of each went through?
+static int try_pair(int pnum, int *flown, int *shot)
+{
+	static int n, going, before;
+	static fix64 since;
+	int i, ok = 0, shooting = n >= RULES_TRIES;
+
+	if (!n && !going)
+		*flown = *shot = 0;
+	if (!going)
+	{
+		if (n == RULES_TRIES * 2)
+		{
+			n = 0;
+			return 1;
+		}
+		if (shooting)
+		{
+			sit_at(portal_get(pnum, n & 1), 12);
+			Laser_player_fire(ConsoleObject, 0, n >> 1 & 1, 0, 0, ConsoleObject->orient.fvec);
+			before = Any_crossed;
+		}
+		else
+		{
+			for (i = 0; i < 100 && !ok; i++)
+				ok = line_up(portal_get(pnum, n & 1));
+			before = Portal_warps;
+		}
+		going = 1;
+		since = GameTime64;
+		return 0;
+	}
+	if (!shooting)
+		hold_keys();
+	ok = shooting ? Any_crossed > before : Portal_warps > before;
+	if (ok || GameTime64 > since + (shooting ? F1_0*3/4 : F1_0*5/4)) // from the furthest it takes 0.9 s to fly
+	{
+		*(shooting ? shot : flown) += ok;
+		going = 0;
+		n++;
+	}
+	return 0;
+}
+
+// Would a missile of this player's, in front of one end, see a ship in front of the other?
+static int missile_sees(int user, int pnum)
+{
+	const portal *in = portal_get(pnum, 0);
+	vms_vector from, where;
+	int seg;
+
+	if (!sit_at(portal_get(pnum, 1), 12))
+		return -1;
+	vm_vec_scale_add(&from, &in->pos, &in->orient.fvec, F1_0*12);
+	seg = find_point_seg(&from, in->seg);
+	return seg == -1 ? -1 : portal_sees(user, &from, seg, ConsoleObject, &where);
+}
+
+// Keys pressed a while apart, whatever menu's up
+static const int *Later;
+static Uint32 SDLCALL press_later(Uint32 interval, void *param)
+{
+	if (!*Later)
+		return 0;
+	press(*Later++);
+	return interval;
+}
+
+static void press_in_a_while(const int *script)
+{
+	Later = script;
+	SDL_InitSubSystem(SDL_INIT_TIMER);
+	SDL_AddTimer(600, press_later, NULL);
+}
+
+void net_udp_more_game_options(void);
+void net_udp_show_game_rules(netgame_info *netgame);
+extern int netplayerinfo_on;
+
+// This end and the other somewhere, and the ship where it can open this end somewhere else, by way of them or not
+static void aim_new_one(int end)
+{
+	vms_vector pos, was, aim;
+	vms_matrix orient, aim_orient;
+	int seg, aim_seg, i;
+
+	for (i = 0; i < 50; i++)
+	{
+		place_somewhere(end);
+		pos = ConsoleObject->pos;
+		orient = ConsoleObject->orient;
+		seg = ConsoleObject->segnum;
+		was = portal_get(Player_num, end)->pos;
+		place_somewhere(!end);
+		place_somewhere(end);
+		aim = ConsoleObject->pos;
+		aim_orient = ConsoleObject->orient;
+		aim_seg = ConsoleObject->segnum;
+		if (vm_vec_dist(&was, (vms_vector *)&portal_get(Player_num, end)->pos) < F1_0*30)
+			continue;
+		put_ship(&pos, seg);
+		ConsoleObject->orient = orient;
+		if (!portal_place(end) || vm_vec_dist(&was, (vms_vector *)&portal_get(Player_num, end)->pos) > F1_0)
+			continue;
+		put_ship(&aim, aim_seg);
+		ConsoleObject->orient = aim_orient;
+		return;
+	}
+}
+
+static int rules_host(void)
+{
+	static int stage, fired;
+	static fix64 next;
+	int i;
+
+	if (GameTime64 < next)
+		return 0;
+	if (stage == 0)
+	{
+		for (i = 0; i < PORTAL_BOLTS_OWN; i++)
+			if (Portal_bolts[i].active)
+				return 0;
+		// One that's just landed is left for the other to compare, then the next
+		if (fired && !next)
+		{
+			// After the last one they go. The other may be behind, and must have compared it by then, but it takes a pair
+			// that's been there for 5 s for the one that stays.
+			next = GameTime64 + (fired == RULES_SHOTS ? F1_0*7/2 : F1_0*2);
+			return 0;
+		}
+		if (fired == RULES_SHOTS)
+		{
+			portals_drop_own();
+			stage = 1;
+			next = GameTime64 + F1_0*3/2;
+			return 0;
+		}
+		aim_new_one(fired & 1);
+		portal_fire(fired++ & 1);
+		next = 0;
+		return 0;
+	}
+	if (stage == 1)
+	{
+		check(place_roomy_pair(), "the host left a pair");
+		park();
+		stage = 2;
+	}
+	else if (stage == 2 && portal_get(1, 0)->active && portal_get(1, 1)->active)
+		stage = 3;
+	else if (stage == 3 && !portal_get(1, 0)->active && !portal_get(1, 1)->active)
+	{
+		pt_log("PTEST rules done\n");
+		return 1;
+	}
+	return 0;
+}
+
+// Did the last one to land do it where the host's did? The host's word on it may still be on its way. Or this game may have
+// stopped for so long that the host's have moved on since: where they were counts too. One that landed anywhere else is wrong.
+static void compare_landed(int last_chance)
+{
+	const portal *had = Rules_had[Rules_want_end];
+	int i, at = -1;
+
+	if (!Rules_check)
+		return;
+	for (i = 0; i < 4 && i <= Rules_had_n[Rules_want_end] - Rules_had_then && at < 0; i++)
+		if (Rules_want_open ? had[i].active && vm_vec_dist(&had[i].pos, &Rules_want.pos) < F1_0/4 : !i && !had->active)
+			at = i;
+	if (at >= 0)
+	{
+		Rules_right++;
+		Rules_gone_since += at > 0;
+		Rules_latest = max(Rules_latest, (fix)(GameTime64 - Rules_check));
+	}
+	else if (!last_chance && GameTime64 <= Rules_check + F1_0*3/2)
+		return;
+	else
+		pt_log("PTEST note shot %d landed %.2f from where the host has it, here %d there %d\n", Rules_landed, f2fl(vm_vec_dist(&had->pos, &Rules_want.pos)), Rules_want_open, had->active);
+	Rules_check = 0;
+}
+
+static void log_looking(const portal *p)
+{
+	vms_vector x;
+
+	vm_vec_sub(&x, &ConsoleObject->pos, &p->pos);
+	pt_log("PTEST note looking: %.1f in front of it, %.1f from it, turned %.0f degrees from facing it, ship on %d and it on %d, there %d and the other end %d, viewer's the ship %d, frames of %.3f s\n",
+		f2fl(vm_vec_dot(&x, (vms_vector *)&p->orient.fvec)), f2fl(vm_vec_mag(&x)), 180 - degrees(&ConsoleObject->orient.fvec, (vms_vector *)&p->orient.fvec),
+		ConsoleObject->segnum, p->seg, p->active, portal_get(p == portal_get(0, 0) ? 0 : 1, 1)->active, Viewer == ConsoleObject, f2fl(FrameTime));
+}
+
+static int rules_join(void)
+{
+	static const int look[] = { SDLK_PRINT, SDLK_ESCAPE, 0 }, look_only[] = { SDLK_PRINT, 0 };
+	static int stage, flown, shot;
+	static fix64 next, steady;
+	static portal was[PORTAL_ENDS];
+	int rules = portal_rules(), own_only = rules & PORTALS_OWN_ONLY, told = rules & (PORTALS_SHOTS_SEEN | PORTALS_SHOTS_HEARD);
+	int through = rules & PORTALS_SEE_THROUGH, all = rules & PORTALS_ALL_SEEN, others = portal_draw_others, views = portal_draw_views;
+	char what[250];
+	static fix64 called;
+	static fix stopped; // the longest between two frames, by the clock
+
+	if (called)
+		stopped = max(stopped, (fix)(timer_query() - called));
+	called = timer_query();
+	if (Rules_snap && GameTime64 >= Rules_snap)
+	{
+		save_screen_shot(1);
+		Rules_snap = 0;
+	}
+	if (Rules_release && GameTime64 >= Rules_release)
+	{
+		Rules_release = 0;
+		multi_do_portal_shot(Rules_held);
+	}
+	compare_landed(0);
+	if (GameTime64 < next)
+		return 0;
+	switch (stage)
+	{
+		case 0: // until the host leaves a pair where it is
+			if (!portal_get(0, 0)->active || !portal_get(0, 1)->active || memcmp(&was[0], portal_get(0, 0), sizeof(portal)) || memcmp(&was[1], portal_get(0, 1), sizeof(portal)))
+				steady = GameTime64;
+			was[0] = *portal_get(0, 0);
+			was[1] = *portal_get(0, 1);
+			if (GameTime64 < steady + F1_0*5)
+				return 0;
+			snprintf(what, sizeof(what), "told of %d of the host's shots, %d landed, %d of those where the host's did (known %.2f s later at most, %d moved again by then), %d after their portal was there; stopped for %.2f s at most", Rules_fired, Rules_landed, Rules_right,
+				f2fl(Rules_latest), Rules_gone_since, portaltest_there_first, f2fl(stopped));
+			check(Rules_fired == (told ? RULES_SHOTS : 0) && Rules_landed == Rules_fired && Rules_right == Rules_fired && portaltest_there_first >= Rules_fired / 2, what);
+			look_at(portal_get(0, 0));
+			break;
+		case 1:
+			save_screen_shot(1);
+			snprintf(what, sizeof(what), "%d of the host's portals drawn, %d views through them", others, views);
+			if (!check(!others == !all && !views == !(all && through), what))
+				log_looking(portal_get(0, 0));
+			snprintf(what, sizeof(what), "through the host's pair, the host's missile sees: %d, this player's: %d", missile_sees(0, 0), missile_sees(1, 0));
+			check(missile_sees(0, 0) == 1 && missile_sees(1, 0) == !own_only, what);
+			break;
+		case 2:
+			if (!try_pair(0, &flown, &shot))
+				return 0;
+			snprintf(what, sizeof(what), "through the host's pair: flew %d of %d, shot %d of %d", flown, RULES_TRIES, shot, RULES_TRIES);
+			check(own_only ? !flown && !shot : flown >= RULES_TRIES - 1 && shot >= RULES_TRIES - 1, what);
+			if (!place_roomy_pair())
+				check(0, "nowhere for a pair");
+			look_at(portal_get(1, 0));
+			break;
+		case 3:
+			save_screen_shot(1);
+			snprintf(what, sizeof(what), "%d views through this player's own", views);
+			if (!check(!views == !through, what))
+				log_looking(portal_get(1, 0));
+			break;
+		case 4:
+			if (!try_pair(1, &flown, &shot))
+				return 0;
+			snprintf(what, sizeof(what), "through this player's own: flew %d of %d, shot %d of %d", flown, RULES_TRIES, shot, RULES_TRIES);
+			check(flown >= RULES_TRIES - 1 && shot >= RULES_TRIES - 1, what);
+			netplayerinfo_on = 1;
+			press_in_a_while(look_only);
+			break;
+		case 5:
+			netplayerinfo_on = 0;
+			press_in_a_while(look);
+			net_udp_show_game_rules(&Netgame);
+			break;
+		case 6:
+			stage++; // the game goes on behind the menu, and comes back here
+			press_in_a_while(look);
+			net_udp_more_game_options();
+			check(portal_rules() == rules, "the options menu shows them, and leaves them as they were");
+			portals_drop_own();
+			pt_log("PTEST rules done\n");
+			return 1;
+		default:
+			return 0;
+	}
+	stage++;
+	next = GameTime64 + F1_0*(stage == 5 || stage == 6 ? 2 : 1);
+	return 0;
+}
+
 void portaltest_frame(void)
 {
 	static int begun;
@@ -1663,6 +2086,12 @@ void portaltest_frame(void)
 		begun = 1;
 		pt_log("PTEST %s in the game: level %d, %d segments\n", role(), Current_level_num, Highest_segment_index + 1);
 		pt_log("PTEST %s sound: %s\n", role(), portal_sound_from[0] ? portal_sound_from : "FAIL, none");
+	}
+
+	if (getenv("PORTAL_TEST_RULES"))
+	{
+		Done = join ? rules_join() : rules_host();
+		return;
 	}
 
 	if (!strcmp(role(), "show"))

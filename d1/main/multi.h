@@ -64,12 +64,13 @@ extern int multi_protocol; // set and determinate used protocol
 #define MULTI_PROTO_UDP 1 // UDP protocol
 
 // What version of the multiplayer protocol is this? Increment each time something drastic changes in Multiplayer without the version number changes. Can be reset to 0 each time the version of the game changes
-#define MULTI_PROTO_VERSION 31701 // Descent Warpdrive (its own: stock Redux 1.1 is 30005)
+#define MULTI_PROTO_VERSION 31702 // Descent Warpdrive (its own: stock Redux 1.1 is 30005)
 
 // PROTOCOL VARIABLES AND DEFINES - END
 
 
 #define MULTI_PORTALS_LEN (5 + 2*(2 + 3*12)) // portal.c
+#define MULTI_PORTAL_SHOT_LEN (5 + 2 + 3*12)
 
 #define define_multiplayer_command(NAME,SIZE)	NAME,
 
@@ -129,6 +130,8 @@ extern int multi_protocol; // set and determinate used protocol
 	VALUE(MULTI_CREATE_EXPLOSION2    , 24)  \
 	VALUE(MULTI_PORTALS              , MULTI_PORTALS_LEN)	\
 	VALUE(MULTI_PORTAL_WARP          , 4)	\
+	VALUE(MULTI_PORTAL_SHOT          , MULTI_PORTAL_SHOT_LEN)	\
+	VALUE(MULTI_RETURNED             , 2)	\
 	AFTER
 for_each_multiplayer_command(enum {, define_multiplayer_command, });
 
@@ -297,6 +300,7 @@ int multi_maybe_disable_friendly_fire(object *killer);
 void multi_initiate_save_game();
 void multi_initiate_restore_game();
 void multi_disconnect_player(int pnum);
+void multi_send_returned(int pnum);
 void multi_object_to_object_rw(object *obj, object_rw *obj_rw);
 void multi_object_rw_to_object(object_rw *obj_rw, object *obj);
 int get_color_for_player(int id, int missile); 
@@ -519,6 +523,7 @@ typedef struct netgame_info
 	ubyte						AllowCustomModelsTextures;
 	ubyte						ReducedFlash;
 	ubyte						GaussAmmoStyle;
+	ubyte						PortalRules; // PORTALS_ in warpdrive/portal.h
 	ubyte						team_color[2];
 } __pack__ netgame_info;
 

@@ -1639,6 +1639,19 @@ void net_udp_receive_sequence_packet(ubyte *data, UDP_sequence_packet *seq, stru
 
 }
 
+#ifdef _WIN32
+// Only what was started here. Windows counts the whole program's together, and the update check (update.c) has one of its own
+// that ends about a minute after the game's started: undoing that one instead of ours left none, and closed every socket.
+static int Winsock_started;
+
+static void winsock_stop(void)
+{
+	if (Winsock_started)
+		WSACleanup();
+	Winsock_started = 0;
+}
+#endif
+
 void net_udp_init()
 {
 	// So you want to play a netgame, eh?  Let's a get a few things straight
@@ -1648,8 +1661,8 @@ void net_udp_init()
 	WORD wVersionRequested;
 	WSADATA wsaData;
 	wVersionRequested = MAKEWORD(2, 2);
-	WSACleanup();
-	if (WSAStartup( wVersionRequested, &wsaData))
+	winsock_stop();
+	if (!(Winsock_started = !WSAStartup( wVersionRequested, &wsaData)))
 		nm_messagebox( TXT_ERROR, 1, TXT_OK, "Cannot init Winsock!"); // no break here... game will fail at socket creation anyways...
 }
 #endif
@@ -1684,7 +1697,7 @@ void net_udp_init()
 void net_udp_close()
 {
 #ifdef _WIN32
-	WSACleanup();
+	winsock_stop();
 #endif
 
 	if( UDP_Socket[0] != -1 )
@@ -1910,6 +1923,7 @@ net_udp_new_player(UDP_sequence_packet *their)
 	multi_send_score();
 
 	net_udp_noloss_clear_mdata_got(pnum);
+	portals_clear(pnum); // whoever had this place before may not have been missed here yet
 }
 
 void net_udp_welcome_player(UDP_sequence_packet *their)
@@ -2512,6 +2526,8 @@ void net_udp_send_rejoin_sync(int player_num)
 				net_udp_send_sequence_packet( UDP_sync_player, Netgame.players[i].protocol.udp.addr);
 		}
 	}
+	else if (!UDP_sync_player.player.observer)
+		multi_send_returned(player_num);
 
 	// Send sync packet to the new guy
 
@@ -3045,6 +3061,7 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 		buf[len] = Netgame.AllowCustomModelsTextures; len++;
 		buf[len] = Netgame.ReducedFlash; len++;
 		buf[len] = Netgame.GaussAmmoStyle; len++;
+		buf[len] = Netgame.PortalRules; len++;
 		buf[len] = Netgame.team_color[0];						len++;
 		buf[len] = Netgame.team_color[1];						len++;
 
@@ -3277,6 +3294,7 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.AllowCustomModelsTextures = data[len]; len++;
 		Netgame.ReducedFlash = data[len]; len++;
 		Netgame.GaussAmmoStyle = data[len]; len++;
+		Netgame.PortalRules = data[len]; len++;
 		Netgame.team_color[0] = data[len];						len++;
 		Netgame.team_color[1] = data[len];						len++;
 
@@ -3798,6 +3816,16 @@ static int opt_spawn_no_invul, opt_spawn_short_invul, opt_spawn_long_invul, opt_
 //static int opt_dark_smarts;
 static int opt_allowprefcolor; 
 static int opt_low_vulcan;
+static int opt_portal_rules;
+
+// The portal options, in the order they're listed
+static const struct { int rule; char *text; } Portal_options[] = {
+	{ PORTALS_ALL_SEEN, "Everyone sees all portals" },
+	{ PORTALS_OWN_ONLY, "Players can only use their own" },
+	{ PORTALS_SEE_THROUGH, "You can see through them" },
+	{ PORTALS_SHOTS_SEEN, "Everyone sees them being fired" },
+	{ PORTALS_SHOTS_HEARD, "Everyone hears them being fired" },
+};
 static int opt_homing_update_rate;
 static int opt_remote_hit_spark;
 static int opt_allow_custom_models_textures;
@@ -3835,9 +3863,9 @@ void net_udp_more_game_options ()
 	char PrimDupText[80],SecDupText[80],SecCapText[80]; 
 	char HomingUpdateRateText[80];
 #ifdef USE_TRACKER
-	newmenu_item m[44];
+	newmenu_item m[51];
 #else
-	newmenu_item m[43];
+	newmenu_item m[50];
 #endif
 
 	snprintf(packstring,sizeof(char)*4,"%d",Netgame.PacketsPerSec);
@@ -3878,6 +3906,15 @@ void net_udp_more_game_options ()
 
 	opt_setpower = opt;
 	m[opt].type = NM_TYPE_MENU;  m[opt].text = "Set Objects allowed..."; opt++;
+
+	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
+
+	m[opt].type = NM_TYPE_TEXT; m[opt].text = "Portals"; opt++;
+	opt_portal_rules = opt;
+	for (i = 0; i < SDL_arraysize(Portal_options); i++)
+	{
+		m[opt].type = NM_TYPE_CHECK; m[opt].text = Portal_options[i].text; m[opt].value = (Netgame.PortalRules & Portal_options[i].rule) != 0; opt++;
+	}
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
 
@@ -4036,6 +4073,10 @@ menu:
 	Netgame.RemoteHitSpark = m[opt_remote_hit_spark].value;
 	Netgame.AllowCustomModelsTextures = m[opt_allow_custom_models_textures].value;
 	Netgame.ReducedFlash = m[opt_reduced_flash].value;
+	Netgame.PortalRules = 0;
+	for (i = 0; i < SDL_arraysize(Portal_options); i++)
+		if (m[opt_portal_rules + i].value)
+			Netgame.PortalRules |= Portal_options[i].rule;
 
 }
 
@@ -4409,6 +4450,7 @@ void netgame_set_defaults(void)
 	Netgame.RemoteHitSpark = 0;
 	Netgame.AllowCustomModelsTextures = 0;
 	Netgame.ReducedFlash = 0;
+	Netgame.PortalRules = PORTALS_USUAL;
 	Netgame.GaussAmmoStyle = GAUSS_STYLE_DEPLETING;
 
 #ifdef USE_TRACKER
@@ -5215,6 +5257,9 @@ int net_udp_start_game(void)
 	if (i != 0)
 		return 0;
 	
+#ifdef PORTAL_TEST
+	if (!portaltest_on()) // or only one could host on this PC at a time
+#endif
 	if (atoi(UDP_MyPort) != UDP_PORT_DEFAULT)
 		i = udp_open_socket(1, UDP_PORT_DEFAULT); // Default port open for Broadcasts
 
@@ -7605,7 +7650,12 @@ static int show_game_rules_handler(window *wind, d_event *event, netgame_info *n
 			gr_printf( FSPACX(275),FSPACY(y+ 0), netgame->ReducedFlash?"ON":"OFF");
 			gr_printf( FSPACX(275),FSPACY(y+ 6), ammo_style[netgame->GaussAmmoStyle]);
 			
-			y += 12 + 9;
+			gr_set_fontcolor(label_color,-1);
+			gr_printf( FSPACX( 25),FSPACY(y+12), "Portals:");
+			gr_set_fontcolor(value_color,-1);
+			gr_printf( FSPACX( 70),FSPACY(y+12), "%s", portal_rules_text(netgame->PortalRules));
+
+			y += 18 + 3;
 
 			gr_set_fontcolor(label_color,-1);
 			gr_printf( FSPACX( 25),FSPACY(y+ 0), "Allowed Objects");
