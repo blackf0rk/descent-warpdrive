@@ -4270,7 +4270,7 @@ multi_send_hostage_door_status(int wallnum)
 	PUT_INTEL_SHORT(multibuf+count, wallnum );           count += 2;
 	PUT_INTEL_INT(multibuf+count, Walls[wallnum].hps );  count += 4;
 
-	multi_send_data(multibuf, count, 0);
+	multi_send_data(multibuf, count, 2); // Sent once, to somebody who may only just be getting in
 }
 
 extern int Drop_afterburner_blob_flag;

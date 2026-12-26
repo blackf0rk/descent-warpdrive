@@ -919,6 +919,7 @@ void init_objects()
 		free_obj_list[i] = i;
 		Objects[i].type = OBJ_NONE;
 		Objects[i].segnum = -1;
+		Objects[i].next = Objects[i].prev = Objects[i].attached_obj = -1; // 0 would be object 0
 	}
 
 	for (unsigned j=0;j<sizeof(Segments)/sizeof(Segments[0]);j++)

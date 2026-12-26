@@ -110,7 +110,7 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 void net_udp_send_netgame_update();
 void net_udp_do_refuse_stuff (UDP_sequence_packet *their);
 void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr sender_addr );
-void net_udp_read_object_packet( ubyte *data );
+void net_udp_read_object_packet( ubyte *data, int data_len );
 void net_udp_ping_frame(fix64 time);
 void net_udp_p2p_ping_frame(fix64 time); 
 void net_udp_process_ping(ubyte *data, int data_len, struct _sockaddr sender_addr);
@@ -1177,6 +1177,7 @@ static int manual_join_game_handler(newmenu *menu, d_event *event, direct_join *
 				net_udp_reset_connection_statuses();
 				N_players = 0;
 				change_playernum_to(1);
+				Network_status = NETSTAT_BROWSING; // not in the last game any more
 				dj->start_time = timer_query();
 				dj->last_time = 0;
 				
@@ -1363,6 +1364,7 @@ int net_udp_list_join_poll( newmenu *menu, d_event *event, direct_join *dj )
 				net_udp_reset_connection_statuses();
 				N_players = 0;
 				change_playernum_to(1);
+				Network_status = NETSTAT_BROWSING; // not in the last game any more
 				dj->start_time = timer_query();
 				dj->last_time = 0;
 				memcpy((struct _sockaddr *)&dj->host_addr, (struct _sockaddr *)&Active_udp_games[(citem+(NLPage*UDP_NETGAMES_PPAGE))-4].game_addr, sizeof(struct _sockaddr));
@@ -1926,6 +1928,17 @@ net_udp_new_player(UDP_sequence_packet *their)
 	portals_clear(pnum); // whoever had this place before may not have been missed here yet
 }
 
+static fix64 Last_listened; // When there was last nothing more to read
+
+// Somebody asks to be let in, but as far as we know they're in already. That's an old request from before they were, unless nothing else
+// has come from them for a while. Then their game was started again, or didn't get all it needed to start.
+// What may still be waiting to be read doesn't count as silence: after a delay here that can be all they've sent. Nor does 0, which is
+// what multi_prep_level sets for everybody when a level starts
+static int net_udp_must_start_over(fix64 last_heard)
+{
+	return last_heard && Last_listened - last_heard > F1_0*3/2;
+}
+
 void net_udp_welcome_player(UDP_sequence_packet *their)
 {
 	// Add a player to a game already in progress
@@ -1940,6 +1953,21 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 		net_log_comment("new player dumped due to endlevel sequence");
 		net_udp_dump_player(their->player.protocol.udp.addr, their->token, DUMP_ENDLEVEL);
 		return; 
+	}
+
+	if (!their->player.observer && !Network_send_objects && (!Network_sending_extras || VerifyPlayerJoined != -1))
+	{
+		for (i = 1; i < N_players; i++)
+			if (Players[i].connected && !d_stricmp(Players[i].callsign, their->player.callsign) &&
+				!memcmp((struct _sockaddr *)&their->player.protocol.udp.addr, (struct _sockaddr *)&Netgame.players[i].protocol.udp.addr, sizeof(struct _sockaddr)))
+			{
+				if (!net_udp_must_start_over(Netgame.players[i].LastPacketTime) || (Network_sending_extras && VerifyPlayerJoined != i))
+					return;
+				Network_sending_extras = 0; // They were for this player
+				Player_joining_extras = -1;
+				multi_disconnect_player(i);
+				break;
+			}
 	}
 
 	if (Network_send_objects || Network_sending_extras)
@@ -1958,8 +1986,17 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 		return;
 	}
 
+	int obsnum = -1;
+
 	if(their->player.observer) {
-		if(Netgame.numobservers >= Netgame.max_numobservers) {
+		for (i = 0; i < Netgame.max_numobservers; i++)
+			if (Netgame.observers[i].connected == 1 && is_same_addr(&Netgame.observers[i].protocol.udp.addr, &their->player.protocol.udp.addr))
+				obsnum = i;
+
+		if (obsnum != -1) {
+			if (!net_udp_must_start_over(Netgame.observers[obsnum].LastPacketTime))
+				return;
+		} else if(Netgame.numobservers >= Netgame.max_numobservers) {
 			net_udp_dump_player(their->player.protocol.udp.addr, their->token, DUMP_FULL);
 			return;
 		}
@@ -1970,12 +2007,14 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 	Network_player_added = 0;
 
 	if(their->player.observer) {
-		Netgame.numobservers++;
+		if (obsnum == -1) {
+			Netgame.numobservers++;
 
-		int obsnum = 0;
+			obsnum = 0;
 
-		while (Netgame.observers[obsnum].connected == 1) {
-			obsnum++;
+			while (Netgame.observers[obsnum].connected == 1) {
+				obsnum++;
+			}
 		}
 
 		UDP_sync_player = *their;
@@ -2244,7 +2283,22 @@ void net_udp_stop_resync(UDP_sequence_packet *their)
 	}
 }
 
+// The object list: UPID, token (4), objects in this packet (4), which list this is (1), which packet of it (2), then the objects
+#define OBJECT_PACKET_HEADER 12
+
 ubyte object_buffer[UPID_MAX_SIZE];
+static ubyte Object_list_num;	// The list being sent, or the last one that was: 1-255
+static ushort Object_list_packet;	// Which packet of it is next
+static ubyte Sync_list_num;	// The list that goes with the SYNC, 0 if none does: a level's start
+
+// The list is only of use whole, and with some loss one of its many packets often went missing. Any that come twice are ignored
+static void net_udp_send_object_packet(int len)
+{
+	int i;
+
+	for (i = 0; i < 2; i++)
+		dxx_sendto (UDP_Socket[0], object_buffer, len, 0, (struct sockaddr *)&UDP_sync_player.player.protocol.udp.addr, sizeof(struct _sockaddr));
+}
 
 void net_udp_send_objects(void)
 {
@@ -2281,10 +2335,13 @@ void net_udp_send_objects(void)
 	memset(object_buffer, 0, UPID_MAX_SIZE);
 	object_buffer[0] = UPID_OBJECT_DATA;
 	PUT_INTEL_INT(object_buffer + 1, UDP_sync_player.token); 
-	loc = 9;
+	loc = OBJECT_PACKET_HEADER;
 
 	if (Network_send_objnum == -1)
 	{
+		if (++Object_list_num == 0)
+			Object_list_num = 1;
+		Object_list_packet = 0;
 		obj_count = 0;
 		Network_send_object_mode = 0;
 		PUT_INTEL_INT(object_buffer+loc, -1);                       loc += 4;
@@ -2329,10 +2386,13 @@ void net_udp_send_objects(void)
 	{
 		Network_send_objnum = i;
 		PUT_INTEL_INT(object_buffer+5, obj_count_frame);
+		object_buffer[9] = Object_list_num;
+		PUT_INTEL_SHORT(object_buffer+10, Object_list_packet);
+		Object_list_packet++;
 
 		Assert(loc <= UPID_MAX_SIZE);
 
-		dxx_sendto (UDP_Socket[0], object_buffer, loc, 0, (struct sockaddr *)&UDP_sync_player.player.protocol.udp.addr, sizeof(struct _sockaddr));
+		net_udp_send_object_packet(loc);
 	}
 
 	if (i > Highest_object_index)
@@ -2349,10 +2409,13 @@ void net_udp_send_objects(void)
 			// Send count so other side can make sure he got them all
 			object_buffer[0] = UPID_OBJECT_DATA;
 			PUT_INTEL_INT(object_buffer+5, 1);
-			PUT_INTEL_INT(object_buffer+9, -2);
-			object_buffer[13] = player_num;
-			PUT_INTEL_INT(object_buffer+14, obj_count);
-			dxx_sendto (UDP_Socket[0], object_buffer, 18, 0, (struct sockaddr *)&UDP_sync_player.player.protocol.udp.addr, sizeof(struct _sockaddr));
+			object_buffer[9] = Object_list_num;
+			PUT_INTEL_SHORT(object_buffer+10, Object_list_packet);
+			loc = OBJECT_PACKET_HEADER;
+			PUT_INTEL_INT(object_buffer+loc, -2);                       loc += 4;
+			object_buffer[loc] = player_num;                            loc += 1;
+			PUT_INTEL_INT(object_buffer+loc, obj_count);                loc += 4;
+			net_udp_send_object_packet(loc);
 
 			// Send sync packet which tells the player who he is and to start!
 			net_udp_send_rejoin_sync(player_num);
@@ -2393,7 +2456,8 @@ int net_udp_verify_objects(int remote, int local)
 	return(1);
 }
 
-void net_udp_read_object_packet( ubyte *data )
+// Read one packet of the object list. This only works in the order they were sent. Not 0 if the list ends here and too much of it is missing
+static int net_udp_read_objects( ubyte *data )
 {
 	multi_received_objects = 1; 
 
@@ -2401,7 +2465,7 @@ void net_udp_read_object_packet( ubyte *data )
 	object *obj;
 	sbyte obj_owner;
 	static int mode = 0, object_count = 0, my_pnum = 0;
-	int i = 0, segnum = 0, objnum = 0, remote_objnum = 0, nobj = 0, loc = 9;
+	int i = 0, segnum = 0, objnum = 0, remote_objnum = 0, nobj = 0, loc = OBJECT_PACKET_HEADER;
 	
 	nobj = GET_INTEL_INT(data + 5);
 
@@ -2429,16 +2493,7 @@ void net_udp_read_object_packet( ubyte *data )
 				special_reset_objects();
 				mode = 0;
 			}
-			if (remote_objnum != object_count) {
-				Int3();
-			}
-			if (net_udp_verify_objects(remote_objnum, object_count))
-			{
-				// Failed to sync up 
-				nm_messagebox(NULL, 1, TXT_OK, TXT_NET_SYNC_FAILED);
-				Network_status = NETSTAT_MENU;                          
-				return;
-			}
+			return net_udp_verify_objects(remote_objnum, object_count);
 		}
 		else 
 		{
@@ -2467,7 +2522,6 @@ void net_udp_read_object_packet( ubyte *data )
 				object_rw_swap((object_rw *)&data[loc], 1);
 #endif
 				multi_object_rw_to_object((object_rw *)&data[loc], obj);
-				loc += sizeof(object_rw);
 				segnum = obj->segnum;
 				obj->next = obj->prev = obj->segnum = -1;
 				obj->attached_obj = -1;
@@ -2480,8 +2534,134 @@ void net_udp_read_object_packet( ubyte *data )
 				else
 					object_owner[objnum] = -1;
 			}
+			loc += sizeof(object_rw);
 		} // For a standard onbject
 	} // For each object in packet
+
+	return 0;
+}
+
+// The object list comes in many packets, which can arrive in any order or get lost. Read as they came, one that belongs before the
+// "clear everything" at the start of the list was wiped by it, and one that came after the free slots were counted was in a slot
+// counted as free: rooms then ended up with object lists going round in circles, and the game hung. So they're kept until all are there.
+static ubyte *List_packets[MAX_OBJECTS+2];	// Each has at least one object, but for the first and last
+static int List_num;		// Which list these are of, 0 if none has come yet
+static int List_got;		// How many of them there are
+static int List_last;		// The last one's number, -1 if it isn't there yet
+static int List_read;		// The list that has been read, 0 if none
+static int List_tries;		// How many lists had something missing
+static fix64 List_time;		// When something last came
+static fix64 Request_time;	// When the host was last asked
+static ubyte Early_sync[UPID_MAX_SIZE];	// A SYNC that came before all of its list did
+static int Early_sync_len;
+static struct _sockaddr Early_sync_addr;
+
+static void net_udp_forget_object_list(void)
+{
+	int i;
+
+	for (i = 0; i < SDL_arraysize(List_packets); i++)
+		if (List_packets[i])
+		{
+			d_free(List_packets[i]);
+			List_packets[i] = NULL;
+		}
+	List_num = 0;
+	List_got = 0;
+	List_last = -1;
+}
+
+// About to ask the host to let us in
+static void net_udp_start_waiting(void)
+{
+	net_udp_forget_object_list();
+	List_read = 0;
+	List_tries = 0;
+	List_time = 0;
+	Early_sync_len = 0;
+	Network_rejoined = 0;
+	Request_time = timer_query();
+}
+
+// Read the list, and the SYNC if that's here already. If some of it is missing, the start and the end must be there
+static void net_udp_read_object_list(void)
+{
+	int i, failed = 0, missing = List_got <= List_last, num = List_num;
+
+	for (i = 0; i <= List_last; i++)
+		if (List_packets[i])
+			failed = net_udp_read_objects(List_packets[i]);
+	net_udp_forget_object_list();
+
+	if (failed)
+	{
+		Network_rejoined = 0;
+		if (!missing) // Asking again won't help
+		{
+			nm_messagebox(NULL, 1, TXT_OK, TXT_NET_SYNC_FAILED);
+			Network_status = NETSTAT_MENU;
+		}
+		return;
+	}
+
+	List_num = List_read = num;
+	if (Early_sync_len && Early_sync[Early_sync_len-1] == List_read)
+		net_udp_read_sync_packet(Early_sync, Early_sync_len, Early_sync_addr);
+}
+
+void net_udp_read_object_packet( ubyte *data, int data_len )
+{
+	int i, objnum = 0, nobj, num, index, loc = OBJECT_PACKET_HEADER;
+
+	if (Network_status != NETSTAT_WAITING || data_len < OBJECT_PACKET_HEADER || data_len > UPID_MAX_SIZE)
+		return;
+
+	nobj = GET_INTEL_INT(data + 5);
+	num = data[9];
+	index = (ushort)GET_INTEL_SHORT(data + 10);
+
+	// Is everything in it that should be?
+	for (i = 0; i < nobj; i++)
+	{
+		if (loc + 9 > data_len)
+			return;
+		objnum = GET_INTEL_INT(data + loc);
+		if (objnum >= 0)
+		{
+			int slot = GET_INTEL_INT(data + loc + 5);
+
+			if (slot < 0 || slot >= MAX_OBJECTS)
+				return;
+			loc += sizeof(object_rw);
+		}
+		else if (objnum < -2)
+			return;
+		loc += 9;
+	}
+	if (nobj < 1 || loc > data_len || num == 0 || index >= SDL_arraysize(List_packets))
+		return;
+
+	if (num != List_num)
+	{
+		if (List_num && (sbyte)(num - List_num) < 0)
+			return; // The host has started over since
+		net_udp_forget_object_list();
+		List_num = num;
+	}
+	if (num == List_read || List_packets[index])
+		return; // Got it already
+
+	MALLOC(List_packets[index], ubyte, data_len);
+	if (!List_packets[index])
+		return;
+	memcpy(List_packets[index], data, data_len);
+	List_got++;
+	List_time = timer_query();
+	if (objnum == -2)
+		List_last = index;
+
+	if (List_got == List_last + 1)
+		net_udp_read_object_list();
 }
 
 // Finished sending objects
@@ -2493,6 +2673,7 @@ void net_udp_send_rejoin_sync(int player_num)
 	{
 		Network_player_added = 0;
 		Netgame.observers[UDP_sync_obsnum].connected = 1;
+		Netgame.observers[UDP_sync_obsnum].LastPacketTime = timer_query();
 		multi_send_obs_update(0, UDP_sync_obsnum);
 	}
 	else
@@ -2546,6 +2727,7 @@ void net_udp_send_rejoin_sync(int player_num)
 	Netgame.level_time = Players[Player_num].time_level;
 	Netgame.monitor_vector = net_udp_create_monitor_vector();
 
+	Sync_list_num = Object_list_num;
 	net_udp_send_game_info(UDP_sync_player.player.protocol.udp.addr, UPID_SYNC, 1, UDP_sync_player.token);
 	net_udp_send_door_updates();
 
@@ -3068,6 +3250,7 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 		if(info_upid == UPID_SYNC) {
 			PUT_INTEL_INT(buf + len, player_token); len += 4; 
 			PUT_INTEL_INT(buf + len, netgame_token); len += 4; 
+			buf[len] = Sync_list_num; len++; // the last byte: see net_udp_read_sync_packet
 		}
 
 		if(info_upid == UPID_GAME_INFO) {
@@ -3396,6 +3579,27 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 		return;
 	}
 
+	// Not in yet? Then these aren't meant for us, but for whoever plays from this address, such as our own last game if that crashed.
+	// We go by player 1 until we're told who we are, so answering would have the host take us for the real player 1. What needs an
+	// answer is sent again until we give one, which is after we've got the objects that it's about
+	if (!multi_i_am_master() && Network_status != NETSTAT_PLAYING && Network_status != NETSTAT_ENDLEVEL) {
+		switch (data[0]) {
+			case UPID_PDATA:
+			case UPID_MDATA_PNORM:
+			case UPID_MDATA_PNEEDACK:
+			case UPID_OBSDATA:
+			case UPID_P2P_PING:
+			case UPID_P2P_PONG:
+			case UPID_PROXY:
+			case UPID_REATTEMPT_DIRECT:
+				return;
+			case UPID_DUMP:
+				if (data[5] == DUMP_PKTTIMEOUT)
+					return;
+				break;
+		}
+	}
+
 	if (multi_i_am_master() && !is_any_player_ip(sender_addr) && is_observer_ip(sender_addr)) {
 		switch (data[0]) {
 			case UPID_P2P_PING:
@@ -3508,7 +3712,7 @@ void net_udp_process_packet(ubyte *data, struct _sockaddr sender_addr, int lengt
 			break;
 
 		case UPID_OBJECT_DATA:
-			net_udp_read_object_packet(data);
+			net_udp_read_object_packet(data, length);
 			break;
 
 		case UPID_PING:
@@ -3669,7 +3873,6 @@ void net_udp_read_endlevel_packet( ubyte *data, int data_len, struct _sockaddr s
  */
 int net_udp_sync_poll( newmenu *menu, d_event *event, void *userdata )
 {
-	static fix64 t1 = 0;
 	int rval = 0;
 
 	if (event->type != EVENT_WINDOW_DRAW)
@@ -3687,16 +3890,19 @@ int net_udp_sync_poll( newmenu *menu, d_event *event, void *userdata )
 	if (Network_status != NETSTAT_WAITING)	// Status changed to playing, exit the menu
 		rval = -2;
 
-	if (Network_status != NETSTAT_MENU && !Network_rejoined && (timer_query() > t1+F1_0*2))
+	// The SYNC is repeated until the host sees us move, but it doesn't see an observer do that
+	if (Network_status == NETSTAT_WAITING && (!Network_rejoined || is_observer()) &&
+		timer_query() > Request_time+F1_0*2 && timer_query() > List_time+F1_0*2)
 	{
-		int i;
-
 		// Poll time expired, re-send request
 		
-		t1 = timer_query();
+		Request_time = timer_query();
 
-		i = net_udp_send_request();
-		if (i < 0)
+		// Part of the list got lost? The third time, a few missing objects are put up with
+		if (List_got && ++List_tries > 2 && List_packets[0] && List_last != -1)
+			net_udp_read_object_list();
+
+		if (Network_status == NETSTAT_WAITING && (!Network_rejoined || is_observer()) && net_udp_send_request() < 0)
 			rval = -2;
 	}
 	
@@ -4750,6 +4956,24 @@ void net_udp_read_sync_packet( ubyte * data, int data_len, struct _sockaddr send
 
 	if (data)
 	{
+		if (Network_status == NETSTAT_WAITING)
+		{
+			int list_num = data[data_len-1];
+
+			if (list_num && list_num != List_read) // Its objects aren't all here yet
+			{
+				if (data_len <= sizeof(Early_sync) && (!Early_sync_len || Early_sync[Early_sync_len-1] != List_num))
+				{
+					memcpy(Early_sync, data, data_len);
+					Early_sync_len = data_len;
+					Early_sync_addr = sender_addr;
+				}
+				return;
+			}
+		}
+		else if (!is_observer())
+			return; // We're in already: this would put everyone back where the level starts
+
 		int packet_valid = net_udp_process_game_info(data, data_len, sender_addr, 0, 1);
 		if(! packet_valid ) {
 			con_printf(CON_URGENT, "Dropped invalid sync packet.\n");
@@ -4930,6 +5154,7 @@ int net_udp_send_sync(void)
 	net_udp_update_netgame();
 	Netgame.game_status = NETSTAT_PLAYING;
 	Netgame.segments_checksum = my_segments_checksum;
+	Sync_list_num = 0;
 
 	if (multi_i_am_master())
 		net_udp_send_game_info(Netgame.players[0].protocol.udp.addr, UPID_SYNC, 2, player_tokens[0]);
@@ -5316,6 +5541,7 @@ net_udp_wait_for_sync(void)
 	m[0].type=NM_TYPE_TEXT; m[0].text = text;
 	m[1].type=NM_TYPE_TEXT; m[1].text = TXT_NET_LEAVE;
 	
+	net_udp_start_waiting();
 	i = net_udp_send_request();
 
 	if (i < 0)
@@ -5328,7 +5554,7 @@ net_udp_wait_for_sync(void)
 		timer_update();
 		choice=newmenu_do( NULL, TXT_WAIT, 2, m, net_udp_sync_poll, NULL );
 	}
-
+	net_udp_forget_object_list(); // they may have cancelled halfway
 
 	if (Network_status != NETSTAT_PLAYING)	
 	{
@@ -5575,6 +5801,7 @@ void net_udp_listen()
 			size = udp_receive_packet( 1, packet, UPID_MAX_SIZE, &sender_addr );
 		}
 	}
+	Last_listened = timer_query();
 #ifdef USE_TRACKER
 	if( UDP_Socket[2] != -1 )
 	{
@@ -7400,11 +7627,7 @@ void net_udp_do_refuse_stuff (UDP_sequence_packet *their)
 	ClipRank (&their->player.rank);
 	
 	if(their->player.observer) {
-		if(Netgame.numobservers < Netgame.max_numobservers) {
-			net_udp_welcome_player(their);
-		} else {
-			net_udp_dump_player(their->player.protocol.udp.addr, their->token, DUMP_FULL);
-		}
+		net_udp_welcome_player(their);
 		return;
 	}
 

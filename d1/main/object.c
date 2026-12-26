@@ -814,6 +814,7 @@ void init_objects()
 		memset( &Objects[i], 0, sizeof(object) );
 		Objects[i].type = OBJ_NONE;
 		Objects[i].segnum = -1;
+		Objects[i].next = Objects[i].prev = Objects[i].attached_obj = -1; // 0 would be object 0
 	}
 
 	for (i=0;i<MAX_SEGMENTS;i++)

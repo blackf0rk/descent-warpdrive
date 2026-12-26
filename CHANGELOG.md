@@ -27,6 +27,14 @@ if it needs one, is indented lines after a blank line.
 
   Anyone who started the game and was in a netgame within about a minute lost touch with everybody else in it.
 - A player's portal doesn't jump back to where it was for a moment when the connection's bad
+- Descent 1: joining a game that's already running doesn't freeze yours any more
+
+  It happened on bad connections, on the way in or some seconds later. In both games, some things in the level could also be
+  missing or in a wrong state after joining.
+- Coming back to a netgame right after a crash works, and nobody else gets thrown out for it
+
+  Before, coming back within 15 seconds could get you removed, and another player with you. Everyone in a game needs this
+  version.
 
 ## 0.6 (2026-12-18)
 
