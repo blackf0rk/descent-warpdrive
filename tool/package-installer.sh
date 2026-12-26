@@ -17,7 +17,7 @@ if [ -n "$AZURE_CLIENT_SECRET" ]; then
     rm Descent-Warpdrive-Windows.zip
     (cd installer && zip -qr ../Descent-Warpdrive-Windows.zip "Descent Warpdrive")
     sign=(-DSIGN="$root/tool/sign-windows.sh") # for the uninstaller, as it's made
-elif [ -n "$CI_COMMIT_TAG" ]; then
+elif [ "$CI_COMMIT_BRANCH" = warpdrive ]; then # a release may be made from it
     echo "A release has to be signed, and there's no AZURE_CLIENT_SECRET"; exit 1
 else
     echo "No AZURE_CLIENT_SECRET: not signed"

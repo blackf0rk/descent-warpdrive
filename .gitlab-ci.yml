@@ -1,19 +1,19 @@
-# The downloads for players, each on its own kind of machine. On a branch, start them by hand; a tag such as v0.2 makes
-# all three and puts them on GitHub's Releases page. The code goes to GitHub with every push to warpdrive.
+# The downloads for players, each on its own kind of machine; start them by hand. Once all of them are made on warpdrive,
+# "release" can be started: it puts those same files on GitHub's Releases page and makes the version's tag
+# (tool/release.sh). The code goes to GitHub with every push to warpdrive.
 # Both need GITHUB_TOKEN (Settings > CI/CD > Variables, masked and protected): a GitHub token for
 # blackf0rk/descent-warpdrive that may write its contents.
-# Signed on warpdrive and tags, with the group's protected variables: AZURE_TENANT_ID, AZURE_CLIENT_ID and
+# Signed on warpdrive, with the group's protected variables: AZURE_TENANT_ID, AZURE_CLIENT_ID and
 # AZURE_CLIENT_SECRET for Windows; APPLE_API_KEY (a file), APPLE_API_KEY_ID and APPLE_API_ISSUER for the Mac, which also
-# needs the Developer ID in the Mac's keychain. What a release says on GitHub is its tag's message.
+# needs the Developer ID in the Mac's keychain. What a release says is its version's part of CHANGELOG.md.
 variables:
   PIPELINE_NAME: Trial builds # what GitLab's list of pipelines calls one, unless a rule below says otherwise
 
 workflow:
   name: $PIPELINE_NAME
   rules:
-    - if: $CI_COMMIT_TAG =~ /^v\d/
-      variables:
-        PIPELINE_NAME: Game release
+    - if: $CI_COMMIT_TAG # the release that made it is done already
+      when: never
     - if: $CI_COMMIT_BRANCH == "warpdrive"
       variables:
         PIPELINE_NAME: GitHub sync
@@ -24,7 +24,6 @@ stages: [build, installer, publish]
 .build:
   stage: build
   rules:
-    - if: $CI_COMMIT_TAG
     - when: manual
       allow_failure: true
   interruptible: true
@@ -101,15 +100,13 @@ github code:
   script:
     - git push github "HEAD:refs/heads/warpdrive"
 
-github release:
+release:
   extends: .github
-  dependencies: [windows installer, mac, linux] # not windows: its zip isn't signed yet
+  needs: [windows installer, mac, linux, github code] # not windows: its zip isn't signed yet
   rules:
-    - if: $GITHUB_TOKEN && $CI_COMMIT_TAG
+    - if: $GITHUB_TOKEN && $CI_COMMIT_BRANCH == "warpdrive"
+      when: manual
+      allow_failure: true
   script:
-    - git fetch -f origin "refs/tags/$CI_COMMIT_TAG:refs/tags/$CI_COMMIT_TAG"
-    - git push github "refs/tags/$CI_COMMIT_TAG"
-    - export GH_TOKEN="$GITHUB_TOKEN"
-    - git tag -l --format="%(contents)" "$CI_COMMIT_TAG" | gh release create "$CI_COMMIT_TAG" -R "$HERE" --verify-tag --title "Descent Warpdrive ${CI_COMMIT_TAG#v}" --notes-file -
-      build/Descent-Warpdrive-Setup.exe build/Descent-Warpdrive-Windows.zip build-mac/Descent-Warpdrive-Mac.dmg
-      build-linux/Descent-Warpdrive-Linux.tar.gz
+    - apk add -q curl
+    - GH_TOKEN="$GITHUB_TOKEN" sh tool/release.sh

@@ -43,6 +43,15 @@ The Windows installer is made on Linux too, from the zip: `bash tool/package-ins
 
 The logos and icons are in `branding`.
 
+## Releasing
+
+1. Give the version its number in `warpdrive/version.h`, and its notes a heading in `CHANGELOG.md`: `## 0.8 (2026-12-25)`.
+2. Push `warpdrive` to GitLab. In that commit's pipeline, start `windows`, `mac` and `linux`, and try what they made.
+3. Start `release` in the same pipeline. It makes the tag, `v0.8`, on GitLab and GitHub, and puts those same files on
+   GitHub's Releases page with the notes. Games start offering the update then.
+
+`sh tool/release.sh notes` shows what the release will say.
+
 ## Other ways
 
 These are DXX-Redux's own instructions.

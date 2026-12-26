@@ -47,7 +47,7 @@ if [ -f "$APPLE_API_KEY" ]; then
     id=$(security find-identity -v -p codesigning | sed -n 's/.*) \([0-9A-F]*\) "Developer ID Application.*/\1/p' | head -1)
     [ -n "$id" ] || { echo "no Developer ID in the keychain"; exit 1; }
     sign=(codesign -f --timestamp --options runtime -s "$id")
-elif [ -n "$CI_COMMIT_TAG" ]; then
+elif [ "$CI_COMMIT_BRANCH" = warpdrive ]; then # a release may be made from it
     echo "A release has to be signed, and there's no APPLE_API_KEY"; exit 1
 else
     echo "No APPLE_API_KEY: not signed for anyone else"

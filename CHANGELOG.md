@@ -8,6 +8,8 @@ if it needs one, is indented lines after a blank line.
 
 ## 0.8 (2026-12-25)
 
+0.8 and 0.7 can play together, but everyone in the game needs 0.8 to get all of these fixes.
+
 ### Fixed
 
 - Observers go on to the next level with everyone else
