@@ -219,9 +219,9 @@ gameseq_init_network_players()
 
 			Objects[i].type = OBJ_PLAYER;
 
-			Player_init[k].pos = Objects[k % NumNetPlayerPositions].pos;
-			Player_init[k].orient = Objects[k % NumNetPlayerPositions].orient;
-			Player_init[k].segnum = Objects[k % NumNetPlayerPositions].segnum;
+			Player_init[k].pos = Player_init[k % NumNetPlayerPositions].pos;
+			Player_init[k].orient = Player_init[k % NumNetPlayerPositions].orient;
+			Player_init[k].segnum = Player_init[k % NumNetPlayerPositions].segnum;
 			Players[k].objnum = i;
 			Objects[i].id = k;
 

@@ -6,6 +6,21 @@ changes land, under New, Improved or Fixed; a release gives them its version and
 A note is a line starting `- `: its title, in a player's words. Indented lines right under it carry on the title; a body,
 if it needs one, is indented lines after a blank line.
 
+## Unreleased
+
+### Fixed
+
+- Observers go on to the next level with everyone else
+
+  They were left behind and thrown out when the last players died in the mine.
+- An observer who leaves after a level change doesn't close other players' games any more
+
+  It happened in Descent 2. In both games, the host's list of observers was wrong from the second level on.
+- When the host is observing, players don't get "Host left the game!" at the end of a level
+- With the broadcast delay on, observers don't miss the end of a level or get stuck on the score screen
+- Descent 2: hosting with the broadcast delay on doesn't crash the game after a few minutes
+- Descent 2: observing doesn't crash when someone joins after the player you were watching left
+
 ## 0.7 (2026-12-25)
 
 ### New
