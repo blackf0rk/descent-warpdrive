@@ -26,7 +26,8 @@ sounds are in `warpdrive/sounds` and built into the program. The version is in `
 compares it with GitHub's latest release, for the main menu to say there's an update.
 
 An installed Windows game updates itself with the new release's `Descent-Warpdrive-Setup.exe`, if that's signed under the
-same name as the game is. A game you built isn't signed, so it opens the download page, as the zip's, the Mac's and Linux's do.
+same name as the game is. If the new version can't be put there or started, the installer (`tool/installer.nsi`) puts the
+old one back. A game you built isn't signed, so it opens the download page, as the zip's, the Mac's and Linux's do.
 If the name on the certificate ever changes, players have to download that one version themselves.
 
 `-pilot <name> -host <mission>` goes straight into a game of your own on that mission (anarchy, level 1, the usual settings); others can join as it goes.

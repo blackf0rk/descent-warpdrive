@@ -27,6 +27,7 @@
 #include <SDL_thread.h>
 
 #include "pstypes.h"
+#include "console.h"
 #include "gr.h"
 #include "gamefont.h"
 #include "key.h"
@@ -127,16 +128,38 @@ static int setup_path(WCHAR *dir, WCHAR *file)
 	return 1;
 }
 
-// After an update, or one that went wrong. It stays if another game is at it
-static void tidy(void)
+// Virus scanners keep new files open for a moment. 0 if this isn't that, or it takes too long
+static int wait_for_scanner(int tries)
+{
+	DWORD error = GetLastError();
+
+	if (tries >= 40 || (error != ERROR_SHARING_VIOLATION && error != ERROR_ACCESS_DENIED && error != ERROR_VIRUS_INFECTED))
+		return 0;
+	Sleep(50);
+	return 1;
+}
+
+// After an update, or one that went wrong. 0 if the installer's in use: another game is getting it, or it's still running.
+// GetLastError() says how
+static int tidy(void)
 {
 	WCHAR dir[MAX_PATH], file[MAX_PATH];
 
-	if (setup_path(dir, file))
-	{
-		DeleteFileW(file);
-		RemoveDirectoryW(dir);
-	}
+	if (!setup_path(dir, file))
+		return 1;
+	if (!DeleteFileW(file) && GetLastError() != ERROR_FILE_NOT_FOUND && GetLastError() != ERROR_PATH_NOT_FOUND)
+		return 0;
+	RemoveDirectoryW(dir);
+	return 1;
+}
+
+// The installer that started this game can take a moment to close, and can't go before that
+static void tidy_at_start(void)
+{
+	int tries;
+
+	for (tries = 0; !tidy() && tries < 20; tries++)
+		Sleep(250);
 }
 
 // Who signed a program, as their certificate has it. 0 if nobody did, or it was changed since
@@ -198,11 +221,20 @@ static int can_install(void)
 	return us_size != 0;
 }
 
-enum { GETTING, GOT_IT, FAILED };
-static volatile int state, percent, stop;
+enum { GETTING, GOT_IT, OTHER_COPY, FAILED };
+
+typedef struct job
+{
+	char version[20], text[40];
+	volatile int state, percent, stop;
+	SDL_Thread *thread;
+	struct job *before; // the last one. If that was cancelled, it may not have noticed yet
+} job;
+
+static const char *volatile problem; // for the log
 static HANDLE setup = INVALID_HANDLE_VALUE; // kept open from before it's checked until it's started, so it can't be changed
 
-static int download(const WCHAR *file)
+static int download(job *j, const WCHAR *file)
 {
 	static BYTE part[65536];
 	HANDLE f = CreateFileW(file, GENERIC_WRITE, 0, NULL, CREATE_NEW, FILE_ATTRIBUTE_NORMAL, NULL);
@@ -218,41 +250,63 @@ static int download(const WCHAR *file)
 		WinHttpQueryHeaders(w.page, WINHTTP_QUERY_CONTENT_LENGTH | WINHTTP_QUERY_FLAG_NUMBER, NULL, &total, &size, NULL) && total;
 	while (ok && have < total)
 	{
-		ok = !stop && WinHttpReadData(w.page, part, sizeof(part), &n) && n &&
+		ok = !j->stop && WinHttpReadData(w.page, part, sizeof(part), &n) && n &&
 			WriteFile(f, part, n, &written, NULL) && written == n;
-		have += n;
-		percent = (int)(have * 100.0 / total);
+		if (ok)
+			have += n;
+		j->percent = (int)(have * 100.0 / total);
 	}
 	web_close(&w);
 	return CloseHandle(f) && ok && have == total;
 }
 
-static int get_setup(void *unused)
-{
-	WCHAR dir[MAX_PATH], file[MAX_PATH];
-	BYTE who[sizeof(us)];
-
-	(void)unused;
-	tidy();
-	if (setup_path(dir, file) && CreateDirectoryW(dir, NULL) && download(file))
-	{
-		setup = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL);
-		if (setup != INVALID_HANDLE_VALUE && signer(file, setup, who, sizeof(who)) == us_size && !memcmp(who, us, us_size))
-		{
-			state = GOT_IT;
-			return 0;
-		}
-	}
-	state = FAILED;
-	return 0;
-}
-
-static void forget_setup(void)
+static int forget_setup(void)
 {
 	if (setup != INVALID_HANDLE_VALUE)
 		CloseHandle(setup);
 	setup = INVALID_HANDLE_VALUE;
-	tidy();
+	return tidy();
+}
+
+static int get_setup(void *data)
+{
+	job *j = data;
+	WCHAR dir[MAX_PATH], file[MAX_PATH];
+	BYTE who[sizeof(us)];
+	int tries = 0;
+
+	if (j->before)
+	{
+		SDL_WaitThread(j->before->thread, NULL);
+		free(j->before);
+	}
+	while (!forget_setup())
+		if (!wait_for_scanner(tries++))
+		{
+			j->state = OTHER_COPY;
+			return 0;
+		}
+	problem = "the download failed";
+	if (!j->stop && setup_path(dir, file) && CreateDirectoryW(dir, NULL) && download(j, file))
+	{
+		problem = "the installer can't be opened";
+		tries = 0;
+		while ((setup = CreateFileW(file, GENERIC_READ, FILE_SHARE_READ, NULL, OPEN_EXISTING, 0, NULL)) == INVALID_HANDLE_VALUE)
+			if (!wait_for_scanner(tries++))
+				break;
+		if (setup != INVALID_HANDLE_VALUE)
+		{
+			problem = "the installer isn't signed by who signed the game";
+			if (signer(file, setup, who, sizeof(who)) == us_size && !memcmp(who, us, us_size))
+			{
+				j->state = GOT_IT;
+				return 0;
+			}
+		}
+	}
+	forget_setup();
+	j->state = FAILED;
+	return 0;
 }
 
 // Starts the installer, which waits for this game to close. It starts the game again as it was started this time
@@ -262,7 +316,7 @@ static int start_setup(void)
 	const WCHAR *mine = GetCommandLineW();
 	STARTUPINFOW si;
 	PROCESS_INFORMATION pi;
-	int quoted = 0;
+	int quoted = 0, tries = 0;
 
 	for (; *mine && (quoted || (*mine != L' ' && *mine != L'\t')); mine++) // past the program's own name
 		if (*mine == L'"')
@@ -281,23 +335,26 @@ static int start_setup(void)
 #else
 	_snwprintf(command, sizeof(command) / sizeof(*command), L"\"%s\" /UPDATE=1 /D=%s", file, here);
 #endif
-	if (!CreateProcessW(file, command, NULL, NULL, FALSE, 0, NULL, here, &si, &pi))
-		return 0;
+	while (!CreateProcessW(file, command, NULL, NULL, FALSE, 0, NULL, here, &si, &pi))
+		if (!wait_for_scanner(tries++))
+			return 0;
 	AllowSetForegroundWindow(pi.dwProcessId);
 	CloseHandle(pi.hThread);
 	CloseHandle(pi.hProcess);
 	return 1;
 }
 
-static int getting_handler(newmenu *menu, d_event *event, void *text)
+static int getting_handler(newmenu *menu, d_event *event, void *data)
 {
+	job *j = data;
+
 	(void)menu;
 	switch (event->type)
 	{
 		case EVENT_IDLE:
-			if (state != GETTING)
+			if (j->state != GETTING)
 				return -2;
-			snprintf(text, 40, percent < 100 ? "Getting %s: %d%%" : "Checking %s", newer(), percent);
+			snprintf(j->text, sizeof(j->text), j->percent < 100 ? "Getting %s: %d%%" : "Checking %s", j->version, j->percent);
 			break;
 
 		case EVENT_KEY_COMMAND:
@@ -316,36 +373,53 @@ static int getting_handler(newmenu *menu, d_event *event, void *text)
 // 1 if the installer is waiting for the game to close
 static int update(void)
 {
-	static SDL_Thread *thread;
+	static job *last;
 	newmenu_item items[2];
-	char text[40];
+	job *j;
 
 	if (!can_install())
 	{
 		open_page();
 		return 0;
 	}
-	if (thread) // one that was cancelled
-		SDL_WaitThread(thread, NULL);
-	forget_setup();
-	stop = percent = 0;
-	state = GETTING;
-	if (!(thread = SDL_CreateThread(get_setup, NULL)))
-		state = FAILED;
-
-	memset(items, 0, sizeof(items));
-	items[0].type = items[1].type = NM_TYPE_TEXT;
-	snprintf(text, sizeof(text), "Getting %s: 100%%", newer()); // as wide as it gets
-	items[0].text = text;
-	items[1].text = "Esc to cancel";
-	if (newmenu_do(NULL, "Update", 2, items, getting_handler, text) != -2)
+	problem = "out of memory";
+	if ((j = calloc(1, sizeof(*j))))
 	{
-		stop = 1;
-		return 0;
+		snprintf(j->version, sizeof(j->version), "%s", newer());
+		j->before = last;
+		if (!(j->thread = SDL_CreateThread(get_setup, j)))
+		{
+			free(j);
+			j = NULL;
+		}
 	}
-	if (state == GOT_IT && start_setup())
-		return 1;
-	forget_setup();
+	if (j)
+	{
+		last = j;
+		memset(items, 0, sizeof(items));
+		items[0].type = items[1].type = NM_TYPE_TEXT;
+		snprintf(j->text, sizeof(j->text), "Getting %s: 100%%", j->version); // as wide as it gets
+		items[0].text = j->text;
+		items[1].text = "Esc to cancel";
+		if (newmenu_do(NULL, "Update", 2, items, getting_handler, j) != -2)
+		{
+			j->stop = 1;
+			return 0;
+		}
+		if (j->state == GOT_IT)
+		{
+			if (start_setup())
+				return 1;
+			problem = "the installer can't be started";
+			forget_setup();
+		}
+		else if (j->state == OTHER_COPY)
+		{
+			nm_messagebox(NULL, 1, "OK", "Another copy of the game\nis updating.");
+			return 0;
+		}
+	}
+	con_printf(CON_NORMAL, "Update: %s\n", problem);
 	if (nm_messagebox(NULL, 2, "Open the download page", "Not now", "The update didn't work.") == 0)
 		open_page();
 	return 0;
@@ -370,7 +444,7 @@ static void ask(char *answer, int size)
 	pclose(p);
 }
 
-static void tidy(void)
+static void tidy_at_start(void)
 {
 }
 
@@ -394,7 +468,7 @@ static int look(void *unused)
 
 	(void)unused;
 	ask(answer, sizeof(answer));
-	tidy(); // by now the installer that started this game is done, and the player can't have asked for another
+	tidy_at_start(); // before newest is known, so the player can't have asked for another update
 	if ((tag = strstr(answer, TAG)))
 		newest = number(tag + strlen(TAG));
 	return 0;

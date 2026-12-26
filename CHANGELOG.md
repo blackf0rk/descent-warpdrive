@@ -18,6 +18,11 @@ if it needs one, is indented lines after a blank line.
 
 ### Fixed
 
+- Windows: an update that's stopped halfway or goes wrong doesn't break the game
+
+  If a file can't be replaced or the new version can't be started, the old version comes back.
+- Windows: a virus scanner that's still checking the download doesn't make the update fail
+- Windows: getting an update again after cancelling it doesn't freeze the menu
 - Windows: netgames don't drop everyone a minute after the game's started
 
   Anyone who started the game and was in a netgame within about a minute lost touch with everybody else in it.

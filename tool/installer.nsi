@@ -4,6 +4,10 @@
 ;
 ; A game that updates itself (warpdrive/update.c) runs it with /UPDATE=1, or 2 if it's Descent 2. Then it waits for the game
 ; to close, leaves out the last page and starts the game again, with what's in WARPDRIVE_ARGS.
+;
+; The new files are unpacked next to the old ones first, then replace them one by one, the games last. So wherever it's
+; stopped there's a game to start, which offers the update again if it's the old one. If a file can't be replaced, or a new
+; game can't be started, the old files are put back.
 Unicode true
 !include MUI2.nsh
 !include LogicLib.nsh
@@ -29,6 +33,11 @@ AutoCloseWindow true
 Var HaveOne
 Var HaveTwo
 Var Update ; the game to start again, or nothing
+Var HadOld ; 1 if there was a version here already
+Var Failed ; 1 if a file couldn't be replaced or a game couldn't be started
+
+!define NEW "$INSTDIR\update\new"
+!define OLD "$INSTDIR\update\old"
 
 VIProductVersion "${VERSION}.0.0"
 VIAddVersionKey ProductName "${NAME}"
@@ -72,13 +81,24 @@ Function NotInAnUpdate
     ${EndIf}
 FunctionEnd
 
-Function .onInstSuccess
+Function StartAgain
     ${If} $Update != ""
         HideWindow
         ReadEnvStr $0 WARPDRIVE_ARGS
         SetOutPath "$INSTDIR"
         Exec '"$INSTDIR\Descent $Update Warpdrive.exe" $0'
     ${EndIf}
+FunctionEnd
+
+Function .onInstSuccess
+    Call StartAgain
+FunctionEnd
+
+; The new files couldn't be unpacked. Nothing else was done yet
+Function .onInstFailed
+    SetOutPath "$INSTDIR"
+    RMDir /r "$INSTDIR\update"
+    Call StartAgain
 FunctionEnd
 
 ; Its files can't be changed while one of them runs
@@ -113,9 +133,102 @@ FunctionEnd
 !insertmacro WAIT_UNTIL_CLOSED ""
 !insertmacro WAIT_UNTIL_CLOSED "un."
 
+; Moves FROM to TO, over what's there, so there's always one of the two. Virus scanners keep new files open for a moment, so
+; it tries for two seconds
+!macro REPLACE FROM TO
+    StrCpy $R0 "${FROM}"
+    StrCpy $R1 "${TO}"
+    ${For} $9 1 40
+        System::Call 'kernel32::MoveFileExW(w R0, w R1, i 9) i .r8' ; 1 is over what's there, 8 is not to return before it's on the disk
+        ${If} $8 <> 0
+            ${ExitFor}
+        ${EndIf}
+        Sleep 50
+    ${Next}
+    ${If} $8 = 0
+        StrCpy $Failed 1
+    ${EndIf}
+!macroend
+
+; Puts the new files called $2 in the game's folder. OLD gets a copy of the ones they replace
+Function PutNew
+    ${Do}
+        FindFirst $0 $1 "${NEW}\$2"
+        FindClose $0
+        ${If} $1 == ""
+        ${OrIf} $Failed = 1
+            ${ExitDo}
+        ${EndIf}
+        ${If} ${FileExists} "$INSTDIR\$1"
+            StrCpy $HadOld 1
+            ClearErrors
+            CopyFiles /SILENT "$INSTDIR\$1" "${OLD}\$1"
+            ${If} ${Errors}
+                StrCpy $Failed 1
+            ${EndIf}
+        ${EndIf}
+        ${If} $Failed <> 1
+            !insertmacro REPLACE "${NEW}\$1" "$INSTDIR\$1"
+        ${EndIf}
+        ${If} $Failed = 1
+            Delete "${OLD}\$1" ; it's still where it was
+        ${EndIf}
+    ${Loop}
+FunctionEnd
+
+; Puts the old files called $2 back
+Function PutOld
+    ${Do}
+        FindFirst $0 $1 "${OLD}\$2"
+        FindClose $0
+        ${If} $1 == ""
+        ${OrIf} $Failed = 1
+            ${ExitDo}
+        ${EndIf}
+        !insertmacro REPLACE "${OLD}\$1" "$INSTDIR\$1"
+    ${Loop}
+FunctionEnd
+
+Function GoBack
+    StrCpy $Failed 0
+    StrCpy $2 "*.dll"
+    Call PutOld
+    StrCpy $2 "*.exe"
+    Call PutOld
+    ${If} $Failed = 1
+        MessageBox MB_OK|MB_ICONEXCLAMATION "The new version didn't work. Files of the old one are in$\r$\n${OLD}" /SD IDOK
+        Quit
+    ${EndIf}
+    RMDir /r "$INSTDIR\update"
+    MessageBox MB_OK|MB_ICONEXCLAMATION "The new version didn't work, so the old one is back." /SD IDOK
+    Call StartAgain
+    Quit
+FunctionEnd
+
+; Which game has its Descent? $0 is the program, and $1 what it says: 10 is yes. Less than 0 is a crash, or that it lacks a
+; file, and it's -1 if it can't be started
+Function Ask
+    ${For} $9 1 40
+        ClearErrors
+        ExecWait '"$INSTDIR\$0.exe" -have' $1
+        ${IfNot} ${Errors}
+            ${ExitFor}
+        ${EndIf}
+        StrCpy $1 -1
+        Sleep 50 ; that virus scanner again
+    ${Next}
+    ${If} $1 < 0
+        StrCpy $Failed 1
+    ${EndIf}
+FunctionEnd
+
 Function LookForThem
-    ExecWait '"$INSTDIR\${ONE}.exe" -have' $HaveOne
-    ExecWait '"$INSTDIR\${TWO}.exe" -have' $HaveTwo
+    StrCpy $0 "${ONE}"
+    Call Ask
+    StrCpy $HaveOne $1
+    StrCpy $0 "${TWO}"
+    Call Ask
+    StrCpy $HaveTwo $1
     ${If} $HaveOne <> 10
     ${AndIf} $HaveTwo <> 10
         StrCpy $HaveOne 10
@@ -142,9 +255,30 @@ FunctionEnd
 
 Section
     Call WaitUntilClosed
-    SetOutPath "$INSTDIR"
+    RMDir /r "$INSTDIR\update" ; from one that was stopped
+    SetOutPath "${OLD}"
+    SetOutPath "${NEW}"
+    AllowSkipFiles off
     File "${FILES}/*.exe"
     File "${FILES}/*.dll"
+    AllowSkipFiles on
+    SetOutPath "$INSTDIR"
+    StrCpy $2 "*.dll"
+    Call PutNew
+    StrCpy $2 "*.exe"
+    Call PutNew
+    ${If} $Failed <> 1
+        Call LookForThem
+    ${ElseIf} $HadOld <> 1
+        RMDir /r "$INSTDIR\update"
+        MessageBox MB_OK|MB_ICONEXCLAMATION "${NAME} can't be installed in$\r$\n$INSTDIR" /SD IDOK
+        Quit
+    ${EndIf}
+    ${If} $Failed = 1
+    ${AndIf} $HadOld = 1
+        Call GoBack
+    ${EndIf}
+    RMDir /r "$INSTDIR\update"
     File "${FILES}/README.txt"
     SetOutPath "$INSTDIR\licenses"
     File "${FILES}/licenses/*.txt"
@@ -157,7 +291,6 @@ Section
     Delete "$INSTDIR\${NAME}.exe"
     Delete "$SMPROGRAMS\${NAME}.lnk"
     Delete "$DESKTOP\${NAME}.lnk"
-    Call LookForThem
     WriteUninstaller "$INSTDIR\Uninstall.exe"
     WriteRegStr HKCU "${UNINSTALL}" DisplayName "${NAME}"
     WriteRegStr HKCU "${UNINSTALL}" DisplayVersion "${VERSION}"
@@ -187,6 +320,7 @@ Section Uninstall
     Delete "$DESKTOP\${TWO}.lnk"
     Delete "$SMPROGRAMS\${ONE}.lnk"
     Delete "$SMPROGRAMS\${TWO}.lnk"
+    RMDir /r "$INSTDIR\update"
     RMDir "$INSTDIR\licenses"
     RMDir "$INSTDIR\missions"
     RMDir "$INSTDIR\Descent 2\missions"
