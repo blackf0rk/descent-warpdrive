@@ -60,7 +60,7 @@ extern int multi_protocol; // set and determinate used protocol
 #define MULTI_PROTO_UDP 1 // UDP protocol
 
 // What version of the multiplayer protocol is this? Increment each time something drastic changes in Multiplayer without the version number changes. Can be reset to 0 each time the version of the game changes
-#define MULTI_PROTO_VERSION 31702 // Descent Warpdrive (its own: stock Redux 1.1 is 30005)
+#define MULTI_PROTO_VERSION 31703 // Descent Warpdrive (its own: stock Redux 1.2 is 30006)
 
 // PROTOCOL VARIABLES AND DEFINES - END
 
@@ -258,6 +258,7 @@ extern int imulti_new_game; // True if we're starting a new game.
 
 extern int GetMyNetRanking();
 extern void ClipRank (ubyte *rank);
+extern void multi_copy_text (char *dest, const void *src, int len);
 int objnum_remote_to_local(int remote_obj, int owner);
 int objnum_local_to_remote(int local_obj, sbyte *owner);
 void map_objnum_local_to_remote(int local, int remote, int owner);
@@ -583,12 +584,13 @@ typedef struct netgame_info
 	ubyte						Tracker;
 #endif
 	ubyte						HomingUpdateRate;
-	ubyte						RemoteHitSpark;
 	ubyte						AllowCustomModelsTextures;
 	ubyte						ReducedFlash;
 	ubyte						DisableGaussSplash;
 	ubyte						PortalRules; // PORTALS_ in warpdrive/portal.h
 	ubyte						team_color[2];
+	ubyte						RebalancedWeapons;
+	ubyte						NewSpawnAlgorithm;
 } __pack__ netgame_info;
 
 // Events for observatory UI.
@@ -745,6 +747,9 @@ extern kill_log_event* Kill_log;
 void add_observatory_damage_stat(int player_num, fix shields_delta, fix new_shields, fix old_shields, ubyte killer_type, ubyte killer_id, ubyte damage_type, ubyte source_id);
 
 void reset_observatory_stats();
+
+// Limits the settings received from a host to what this game can handle
+extern void multi_check_netgame (netgame_info *ng);
 
 #define NUM_OBS_MODES 4
 extern const char* Obs_mode_names[NUM_OBS_MODES];

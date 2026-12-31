@@ -109,19 +109,30 @@ bool TestEGLError(char* pszLocation)
 }
 #endif
 
-#ifdef __APPLE__
-static void take_screen_shot(void);
-#endif
+static unsigned int pending_screenshots[2];
+static void capture_screen_shot(int automap_flag);
+
+static void capture_pending_screenshots(void)
+{
+	for (int automap_flag = 0; automap_flag < 2; ++automap_flag)
+	{
+		while (pending_screenshots[automap_flag])
+		{
+			--pending_screenshots[automap_flag];
+			capture_screen_shot(automap_flag);
+		}
+	}
+}
 
 void ogl_swap_buffers_internal(void)
 {
 #ifdef OGLES
+	capture_pending_screenshots();
 	eglSwapBuffers(eglDisplay, eglSurface);
 #else
-#ifdef __APPLE__
-	take_screen_shot();
-#endif
 	SDL_GL_SwapBuffers();
+	// Capture before gr_flip clears SDL12-compat's logical framebuffer.
+	capture_pending_screenshots();
 #endif
 }
 
@@ -752,6 +763,12 @@ void gr_set_attributes(void)
 	SDL_GL_SetAttribute(SDL_GL_ACCUM_BLUE_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_ACCUM_ALPHA_SIZE,0);
 	SDL_GL_SetAttribute(SDL_GL_DOUBLEBUFFER,1);
+
+	SDL_GL_SetAttribute(SDL_GL_RED_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_GREEN_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_BLUE_SIZE, 8);
+	SDL_GL_SetAttribute(SDL_GL_ALPHA_SIZE, 8);
+
 	SDL_GL_SetAttribute(SDL_GL_SWAP_CONTROL,GameCfg.VSync);
 	if (GameCfg.Multisample)
 	{
@@ -1093,6 +1110,48 @@ typedef struct
       unsigned char header[6];
 } TGA_header;
 
+#ifndef OGLES
+#ifndef GL_READ_FRAMEBUFFER_BINDING
+#define GL_READ_FRAMEBUFFER_BINDING 0x8CAA
+#endif
+#ifndef GL_FRAMEBUFFER_BINDING
+#define GL_FRAMEBUFFER_BINDING 0x8CA6
+#endif
+#ifndef GL_COLOR_ATTACHMENT0
+#define GL_COLOR_ATTACHMENT0 0x8CE0
+#endif
+
+#ifndef _WIN32
+typedef void (*glReadPixels_fp)(GLint, GLint, GLsizei, GLsizei, GLenum, GLenum, GLvoid *);
+#endif
+
+static void read_screenshot_pixels(int w, int h, unsigned char *pixels)
+{
+	GLint framebuffer = 0;
+	GLint previous_read_buffer;
+	glReadPixels_fp read_pixels = (glReadPixels_fp)SDL_GL_GetProcAddress("glReadPixels");
+
+	if ((gl_version && atoi(gl_version) >= 3) ||
+	    (gl_extensions && (strstr(gl_extensions, "GL_ARB_framebuffer_object") ||
+	                       strstr(gl_extensions, "GL_EXT_framebuffer_blit"))))
+		glGetIntegerv(GL_READ_FRAMEBUFFER_BINDING, &framebuffer);
+	else if (gl_extensions && strstr(gl_extensions, "GL_EXT_framebuffer_object"))
+		glGetIntegerv(GL_FRAMEBUFFER_BINDING, &framebuffer);
+
+	glGetIntegerv(GL_READ_BUFFER, &previous_read_buffer);
+	// SDL12-compat leaves its logical framebuffer bound after swapping.
+	glReadBuffer(framebuffer ? GL_COLOR_ATTACHMENT0 : GL_FRONT);
+
+	// SDL's proc can resolve the logical framebuffer before reading.
+	if (read_pixels)
+		read_pixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+	else
+		glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+
+	glReadBuffer(previous_read_buffer);
+}
+#endif
+
 //writes out an uncompressed RGB .tga file
 //if we got really spiffy, we could optionally link in libpng or something, and use that.
 void write_bmp(char *savename,int w,int h)
@@ -1111,7 +1170,11 @@ void write_bmp(char *savename,int w,int h)
 	buf = (unsigned char*)d_malloc(w * h * 3);
 
 	rgbaBuf = (unsigned char*) d_malloc(w * h * 4);
+#ifdef OGLES
 	glReadPixels(0, 0, w, h, GL_RGBA, GL_UNSIGNED_BYTE, rgbaBuf);
+#else
+	read_screenshot_pixels(w, h, rgbaBuf);
+#endif
 	#ifdef HAVE_LIBPNG
 	for(y = 0; y < h; y++) {
 		int wofs = y * w * 3, rofs = (h - 1 - y) * w * 4;
@@ -1178,24 +1241,18 @@ void write_bmp(char *savename,int w,int h)
 	d_free(buf);
 }
 
-#ifdef __APPLE__
-// SDL 1.2 on a Mac is SDL 2 underneath, which draws into a buffer of its own: once a frame is shown there's nothing left
-// to read, only black. So a screenshot waits here for the next frame, and is taken just before that's shown.
-static char Shot_name[FILENAME_LEN+sizeof(SCRNS_DIR)];
-static int Shot_quiet;
-
-static void take_screen_shot(void)
-{
-	if (!Shot_name[0])
-		return;
-	write_bmp(Shot_name,grd_curscreen->sc_w,grd_curscreen->sc_h);
-	if (!Shot_quiet)
-		HUD_init_message(HM_DEFAULT, "%s '%s'", TXT_DUMPING_SCREEN, Shot_name + strlen(SCRNS_DIR));
-	Shot_name[0] = 0;
-}
-#endif
-
 void save_screen_shot(int automap_flag)
+{
+	if (!GameArg.DbgGlReadPixelsOk){
+		if (!automap_flag)
+			HUD_init_message_literal(HM_DEFAULT, "glReadPixels not supported on your configuration");
+		return;
+	}
+
+	++pending_screenshots[!!automap_flag];
+}
+
+static void capture_screen_shot(int automap_flag)
 {
 	static int savenum=0;
 	char savename[13+sizeof(SCRNS_DIR)];
@@ -1204,12 +1261,6 @@ void save_screen_shot(int automap_flag)
 	#else
 	const char *ext = "tga";
 	#endif
-
-	if (!GameArg.DbgGlReadPixelsOk){
-		if (!automap_flag)
-			HUD_init_message_literal(HM_DEFAULT, "glReadPixels not supported on your configuration");
-		return;
-	}
 
 	stop_time();
 
@@ -1221,19 +1272,10 @@ void save_screen_shot(int automap_flag)
 		sprintf(savename, "%sscrn%04d.%s", SCRNS_DIR, savenum++, ext);
 	} while (PHYSFSX_exists(savename,0));
 
-#ifdef __APPLE__
-	snprintf(Shot_name, sizeof(Shot_name), "%s", savename);
-	Shot_quiet = automap_flag;
-#else
 	if (!automap_flag)
 		HUD_init_message(HM_DEFAULT, "%s '%s'", TXT_DUMPING_SCREEN, savename + strlen(SCRNS_DIR));
 
-#ifndef OGLES
-	glReadBuffer(GL_FRONT);
-#endif
-
 	write_bmp(savename,grd_curscreen->sc_w,grd_curscreen->sc_h);
-#endif
 
 	start_time();
 }

@@ -65,6 +65,7 @@ void portal_textures_drop(void);                // they're in the level's palett
 int  portal_any_open(void);                     // portal.c: is there a pair to go through, anyone's?
 int  portal_carry(int user, const vms_vector *from, int seg, vms_vector *to, vms_vector *way, int *to_seg);
 void portal_reach(const vms_vector *from, int seg, vms_vector *to, fix most, const object *whose);
+fix  portal_dist(int user, const vms_vector *a, const vms_vector *b);
 int  portal_within(int user, const vms_vector *a, const vms_vector *b, fix dist);
 void portal_splash_at(const vms_vector *pos, const vms_vector *norm, int end); // a bolt has hit a wall here
 void portal_bolt_light(const portal_bolt *b, g3s_lrgb *light);

@@ -6,6 +6,25 @@ changes land, under New, Improved or Fixed; a release gives them its version and
 A note is a line starting `- `: its title, in a player's words. Indented lines right under it carry on the title; a body,
 if it needs one, is indented lines after a blank line.
 
+## Unreleased
+
+### New
+
+- Everything from DXX-Redux 1.2
+
+  Everyone in a game needs this version.
+- Hosts can choose a fairer way to pick where you come back
+
+  "Use New Spawn Location Algorithm", under Advanced netgame options. It favors places away from other players and out of
+  their sight.
+- Descent 2: rebalanced weapons (beta), for hosts to turn on
+- "Autoselect only once", under Misc options: after the first weapon you pick up with a ship, others don't switch yours
+
+### Improved
+
+- Sparks on a ship always mean its own game says it was hit: that was an option for hosts
+- Up to 16 joysticks
+
 ## 0.8 (2026-12-25)
 
 0.8 and 0.7 can play together, but everyone in the game needs 0.8 to get all of these fixes.

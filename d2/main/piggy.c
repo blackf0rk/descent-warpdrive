@@ -51,6 +51,7 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
 #include "byteswap.h"
 #include "makesig.h"
 #include "console.h"
+#include "effects.h"
 
 //#define NO_DUMP_SOUNDS        1   //if set, dump bitmaps but not sounds
 
@@ -99,6 +100,8 @@ int Num_bitmap_files_new = 0;
 int Num_sound_files_new = 0;
 BitmapFile AllBitmaps[ MAX_BITMAP_FILES ];
 static SoundFile AllSounds[ MAX_SOUND_FILES ];
+
+char LastSndfileDir[ PATH_MAX ];
 
 int Piggy_hamfile_version = 0;
 
@@ -871,6 +874,25 @@ int read_hamfile()
 
 }
 
+// return 1 if the current location of the soundfile is different from when read_sndfile() ran
+int sndfile_dir_changed()
+{
+	const char *dir;
+	char filename[PATH_MAX];
+
+	if (Piggy_hamfile_version < 3) // no separate sound file
+		return 0;
+
+	snprintf(filename, sizeof(filename), "%s", DEFAULT_SNDFILE);
+	PHYSFSEXT_locateCorrectCase(filename);
+
+	dir = PHYSFS_getRealDir(filename);
+	if (!dir)
+		dir = "";
+
+	return strcmp(LastSndfileDir, dir) != 0;
+}
+
 int read_sndfile()
 {
 	PHYSFS_file * snd_fp = NULL;
@@ -883,6 +905,13 @@ int read_sndfile()
 	digi_sound temp_sound;
 	char temp_name_read[16];
 	int sbytes = 0;
+	char filename[PATH_MAX];
+	const char *sndfile_dir;
+
+	snprintf(filename, sizeof(filename), "%s", DEFAULT_SNDFILE);
+	PHYSFSEXT_locateCorrectCase(filename);
+	sndfile_dir = PHYSFS_getRealDir(filename);
+	snprintf(LastSndfileDir, sizeof(LastSndfileDir), "%s", sndfile_dir ? sndfile_dir : "");
 
 	snd_fp = PHYSFSX_openReadBuffered(DEFAULT_SNDFILE);
 	
@@ -904,6 +933,8 @@ int read_sndfile()
 
 	//Read sounds
 
+	Num_sound_files = 0;
+
 	for (i=0; i<N_sounds; i++ ) {
 		DiskSoundHeader_read(&sndh, snd_fp);
 		temp_sound.length = sndh.length;
@@ -916,6 +947,8 @@ int read_sndfile()
 			sbytes += sndh.length;
 	}
 
+	if ( SoundBits )
+		d_free( SoundBits );
 	SoundBits = d_malloc( sbytes + 16 );
 	if ( SoundBits == NULL )
 		Error( "Not enough memory to load sounds\n" );
@@ -1938,12 +1971,21 @@ void load_d1_bitmap_replacements()
 		return;
 	}
 
+	ubyte *is_effect = (ubyte *)calloc(Num_bitmap_files, 1);
+	for (int ei = 0; ei < Num_effects; ei++) {
+		eclip *e = &Effects[ei];
+		for (int i = 0; i < e->vc.num_frames; i++)
+			is_effect[e->vc.frames[i].index] = 1;
+		if (e->dest_bm_num != -1)
+			is_effect[Textures[e->dest_bm_num].index] = 1;
+	}
+
 	next_bitmap = Bitmap_replacement_data;
 
 	for (d1_index = 1; d1_index <= N_bitmaps; d1_index++ ) {
 		d2_index = d2_index_for_d1_index(d1_index);
 		// only change bitmaps which are unique to d1
-		if (d2_index != -1) {
+		if (d2_index != -1 && !is_effect[d2_index]) {
 			PHYSFSX_fseek(d1_Piggy_fp, bitmap_header_start + (d1_index-1) * DISKBITMAPHEADER_D1_SIZE, SEEK_SET);
 			DiskBitmapHeader_d1_read(&bmh, d1_Piggy_fp);
 
@@ -1966,6 +2008,8 @@ void load_d1_bitmap_replacements()
 			}
 		}
 	}
+
+	free(is_effect);
 
 	PHYSFS_close(d1_Piggy_fp);
 

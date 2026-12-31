@@ -110,6 +110,7 @@ int new_player_config()
 	PlayerCfg.DisableCockpit = 0;  /* DisableCockpit */ 
 	PlayerCfg.StickyRearview = 0; /* StickyRearview */ 
 	PlayerCfg.SelectAfterFire = 1;  /* SelectAfterFire */
+	PlayerCfg.AutoselectOnlyOnce = 0;
 	PlayerCfg.VulcanAmmoWarnings = 1; 
 	PlayerCfg.ShieldWarnings = 0; 
 	PlayerCfg.AutoDemoSp = 0;
@@ -438,6 +439,8 @@ int read_player_d1x(char *filename)
 					PlayerCfg.NoFireAutoselect = atoi(line);
 				if(!strcmp(word,"CYCLEAUTOSELECTONLY"))
 					PlayerCfg.CycleAutoselectOnly = atoi(line);
+				if(!strcmp(word,"AUTOSELECTONLYFIRSTWEAPONPICKUP"))
+					PlayerCfg.AutoselectOnlyOnce = atoi(line);
 				if(!strcmp(word,"VULCANAMMOWARNINGS"))
 					PlayerCfg.VulcanAmmoWarnings = atoi(line);	
 				if(!strcmp(word,"SHIELDWARNINGS"))
@@ -917,6 +920,7 @@ int write_player_d1x(char *filename)
 		PHYSFSX_printf(fout,"selectafterfire=%i\n",PlayerCfg.SelectAfterFire); /* SelectAfterFire */ 		
 		PHYSFSX_printf(fout,"nofireautoselect=%i\n",PlayerCfg.NoFireAutoselect);
 		PHYSFSX_printf(fout,"cycleautoselectonly=%i\n",PlayerCfg.CycleAutoselectOnly);
+		PHYSFSX_printf(fout,"autoselectonlyfirstweaponpickup=%i\n",PlayerCfg.AutoselectOnlyOnce);
 		PHYSFSX_printf(fout,"vulcanammowarnings=%i\n",PlayerCfg.VulcanAmmoWarnings);		
 		PHYSFSX_printf(fout,"shieldwarnings=%i\n",PlayerCfg.ShieldWarnings);				
 		PHYSFSX_printf(fout,"autodemosp=%i\n",PlayerCfg.AutoDemoSp);
@@ -1435,7 +1439,9 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 			else if (!strcmp(token, "BrightPlayers"))
 				ng->BrightPlayers = strtol(value, NULL, 10);
 			else if (!strcmp(token, "SpawnStyle"))
-				ng->SpawnStyle = strtol(value, NULL, 10);		
+				ng->SpawnStyle = strtol(value, NULL, 10);
+			else if (!strcmp(token, "NewSpawnAlgorithm"))
+				ng->NewSpawnAlgorithm = strtol(value, NULL, 10);
 			else if (!strcmp(token, "GaussAmmoStyle"))
 				ng->GaussAmmoStyle = strtol(value, NULL, 10);
 			else if (!strcmp(token, "KillGoal"))
@@ -1478,8 +1484,6 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 				ng->obs_min = strtol(value, NULL, 10);
 			else if (!strcmp(token, "HomingUpdateRate"))
 				ng->HomingUpdateRate = strtol(value, NULL, 10);
-			else if (!strcmp(token, "RemoteHitSpark"))
-				ng->RemoteHitSpark = strtol(value, NULL, 10);
 			else if (!strcmp(token, "AllowCustomModelsTextures"))
 				ng->AllowCustomModelsTextures = strtol(value, NULL, 10);
 			else if (!strcmp(token, "ReducedFlash"))
@@ -1494,6 +1498,8 @@ int read_netgame_settings_file(const char *filename, netgame_info *ng, int no_na
 	}
 
 	PHYSFS_close(file);
+
+	multi_check_netgame(ng);
 
 	return 0;
 }
@@ -1531,6 +1537,7 @@ int write_netgame_settings_file(const char *filename, netgame_info *ng, int no_n
 	PHYSFSX_printf(file, "ShowEnemyNames=%i\n", ng->ShowEnemyNames);
 	PHYSFSX_printf(file, "BrightPlayers=%i\n", ng->BrightPlayers);
 	PHYSFSX_printf(file, "SpawnStyle=%i\n", ng->SpawnStyle);
+	PHYSFSX_printf(file, "NewSpawnAlgorithm=%i\n", ng->NewSpawnAlgorithm);
 	PHYSFSX_printf(file, "GaussAmmoStyle=%i\n", ng->GaussAmmoStyle);
 	PHYSFSX_printf(file, "KillGoal=%i\n", ng->KillGoal);
 	PHYSFSX_printf(file, "PlayTimeAllowed=%i\n", ng->PlayTimeAllowed);
@@ -1552,7 +1559,6 @@ int write_netgame_settings_file(const char *filename, netgame_info *ng, int no_n
 	PHYSFSX_printf(file, "obs_delay=%i\n", ng->obs_delay);
 	PHYSFSX_printf(file, "obs_min=%i\n", ng->obs_min);
 	PHYSFSX_printf(file, "HomingUpdateRate=%i\n", ng->HomingUpdateRate);
-	PHYSFSX_printf(file, "RemoteHitSpark=%i\n", ng->RemoteHitSpark);
 	PHYSFSX_printf(file, "AllowCustomModelsTextures=%i\n", ng->AllowCustomModelsTextures);
 	PHYSFSX_printf(file, "ReducedFlash=%i\n", ng->ReducedFlash);
 	PHYSFSX_printf(file, "PortalRules=%i\n", ng->PortalRules);

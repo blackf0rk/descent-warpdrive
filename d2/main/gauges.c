@@ -1582,10 +1582,14 @@ void add_points_to_score(int points)
 
 	if (Players[Player_num].score/EXTRA_SHIP_SCORE != prev_score/EXTRA_SHIP_SCORE) {
 		int snd;
-		Players[Player_num].lives += Players[Player_num].score/EXTRA_SHIP_SCORE - prev_score/EXTRA_SHIP_SCORE;
-		powerup_basic(20, 20, 20, 0, "%s", TXT_EXTRA_LIFE);
-		if ((snd=Powerup_info[POW_EXTRA_LIFE].hit_sound) > -1 )
-			digi_play_sample( snd, F1_0 );
+		int new_lives = min(MAX_LIVES, Players[Player_num].lives +
+			Players[Player_num].score/EXTRA_SHIP_SCORE - prev_score/EXTRA_SHIP_SCORE);
+		if (new_lives != Players[Player_num].lives) {
+			Players[Player_num].lives = new_lives;
+			powerup_basic(20, 20, 20, 0, "%s", TXT_EXTRA_LIFE);
+			if ((snd=Powerup_info[POW_EXTRA_LIFE].hit_sound) > -1 )
+				digi_play_sample( snd, F1_0 );
+		}
 	}
 }
 
@@ -1609,9 +1613,13 @@ void add_bonus_points_to_score(int points)
 
 	if (Players[Player_num].score/EXTRA_SHIP_SCORE != prev_score/EXTRA_SHIP_SCORE) {
 		int snd;
-		Players[Player_num].lives += Players[Player_num].score/EXTRA_SHIP_SCORE - prev_score/EXTRA_SHIP_SCORE;
-		if ((snd=Powerup_info[POW_EXTRA_LIFE].hit_sound) > -1 )
-			digi_play_sample( snd, F1_0 );
+		int new_lives = min(MAX_LIVES, Players[Player_num].lives +
+			Players[Player_num].score/EXTRA_SHIP_SCORE - prev_score/EXTRA_SHIP_SCORE);
+		if (new_lives != Players[Player_num].lives) {
+			Players[Player_num].lives = new_lives;
+			if ((snd=Powerup_info[POW_EXTRA_LIFE].hit_sound) > -1 )
+				digi_play_sample( snd, F1_0 );
+		}
 	}
 }
 
@@ -3526,6 +3534,8 @@ void observer_maybe_show_kill_graph() {
 		char reason[20];
 		char damage_info_text[40];
 
+		gr_set_curfont(GAME_FONT);
+
 		if (drawn_players <= 2) {
 			// Show top 3 damage done sources per pilot.
 			y -= (LINE_SPACING * 5);
@@ -4048,7 +4058,7 @@ void observer_maybe_show_death_log(int y) {
 			gr_get_string_size(killer, &sw, &sh, &aw);
 			x -= sw;
 			gr_set_fontcolor(killer_color, -1);
-			gr_printf(x, y, killer);
+			gr_printf(x, y, "%s", killer);
 			x -= 8;
 		}
 
@@ -4057,7 +4067,7 @@ void observer_maybe_show_death_log(int y) {
 			gr_get_string_size(reason, &sw, &sh, &aw);
 			x -= sw;
 			gr_set_fontcolor(reason_color, -1);
-			gr_printf(x, y, reason);
+			gr_printf(x, y, "%s", reason);
 			x -= 8;
 		}
 
@@ -4089,7 +4099,7 @@ void observer_maybe_show_death_log(int y) {
 			x = grd_curcanv->cv_bitmap.bm_w - 5;
 			gr_get_string_size(damage_for, &sw, &sh, &aw);
 			x -= sw;
-			gr_printf(x, y, damage_for);
+			gr_printf(x, y, "%s", damage_for);
 			y += LINE_SPACING;
 
 			dtt = First_damage_taken_previous_totals[kle->killed_id];
@@ -4154,7 +4164,7 @@ void observer_maybe_show_death_log(int y) {
 				x = grd_curcanv->cv_bitmap.bm_w - 5;
 				gr_get_string_size(damage_for, &sw, &sh, &aw);
 				x -= sw;
-				gr_printf(x, y, damage_for);
+				gr_printf(x, y, "%s", damage_for);
 				y += LINE_SPACING;
 
 				dtt = dtt->next;
@@ -4517,8 +4527,8 @@ void draw_hud()
 	{
 		if (Players[pnum].homing_object_dist >= 0)
 			newdemo_record_homing_distance(Players[pnum].homing_object_dist);
-		if (Players[pnum].primary_weapon == VULCAN_INDEX)
-			newdemo_record_primary_ammo(Players[pnum].primary_ammo[Players[pnum].primary_weapon]);
+		if (Players[pnum].primary_weapon == VULCAN_INDEX || Players[pnum].primary_weapon == GAUSS_INDEX)
+			newdemo_record_primary_ammo(Players[pnum].primary_ammo[VULCAN_INDEX]);
 		if (Players[pnum].primary_weapon == OMEGA_INDEX)
 			newdemo_record_primary_ammo(Omega_charge);
 		newdemo_record_secondary_ammo(Players[pnum].secondary_ammo[Players[pnum].secondary_weapon]);

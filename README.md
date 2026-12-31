@@ -55,4 +55,4 @@ Yes, you can watch yourself, too:
 
 [How portals work](docs/PORTALS.md) · [Build it yourself](docs/BUILDING.md) · [License](COPYING.txt)
 
-Everything that isn't a portal is [DXX-Redux](https://github.com/dxx-redux/dxx-redux) 1.1. Maps in the pictures: Laplace, Flea, Mydeka, Logic and Judah.
+Everything that isn't a portal is [DXX-Redux](https://github.com/dxx-redux/dxx-redux) 1.2. Maps in the pictures: Laplace, Flea, Mydeka, Logic and Judah.

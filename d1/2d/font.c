@@ -684,7 +684,7 @@ void ogl_init_font(grs_font * font)
 		gr_init_sub_bitmap(&font->ft_bitmaps[i],&font->ft_parent_bitmap,curx,cury,w,h);
 		curx+=w+gap;
 	}
-	ogl_loadbmtexture_f(&font->ft_parent_bitmap, GameCfg.TexFilt);
+	ogl_loadbmtexture_f(&font->ft_parent_bitmap, GameCfg.TexFilt, NULL);
 }
 
 int ogl_internal_string(int x, int y, const char *s )
@@ -901,7 +901,7 @@ int gr_uprintf( int x, int y, const char * format, ... )
 	va_list args;
 
 	va_start(args, format );
-	vsprintf(buffer,format,args);
+	vsnprintf(buffer,sizeof(buffer),format,args);
 	return gr_ustring( x, y, buffer );
 }
 
@@ -911,7 +911,7 @@ int gr_printf( int x, int y, const char * format, ... )
 	va_list args;
 
 	va_start(args, format );
-	vsprintf(buffer,format,args);
+	vsnprintf(buffer,sizeof(buffer),format,args);
 	return gr_string( x, y, buffer );
 }
 

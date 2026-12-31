@@ -2312,9 +2312,12 @@ void collide_player_and_weapon( object * playerobj, object * weapon, vms_vector 
 		return;
 	}
 
-	if (weapon->id == OMEGA_ID)
+	if (weapon->id == OMEGA_ID) {
 		if (!ok_to_do_omega_damage(weapon)) // see comment in laser.c
 			return;
+		if ((Game_mode & GM_MULTI) && Netgame.RebalancedWeapons)
+			damage = fixmul(damage, get_rebalanced_omega_damage_scale(weapon));
+		}
 
 	//	Don't collide own smart mines unless direct hit.
 	if (weapon->id == SUPERPROX_ID)
@@ -2379,11 +2382,11 @@ void collide_player_and_weapon( object * playerobj, object * weapon, vms_vector 
 	}
 
 	// Send to other players that the local player got hit
-	if ((Game_mode & GM_MULTI) && Netgame.RemoteHitSpark && playerobj->id == Player_num)
+	if ((Game_mode & GM_MULTI) && playerobj->id == Player_num)
 		multi_send_create_explosion2(playerobj->segnum, collision_point, i2f(10)/2, VCLIP_PLAYER_HIT);
 
 	// Show local hit if it won't be received from player
-	if (!(Game_mode & GM_MULTI) || !Netgame.RemoteHitSpark || playerobj->id == Player_num)
+	if (!(Game_mode & GM_MULTI) || playerobj->id == Player_num)
 		object_create_explosion( playerobj->segnum, collision_point, i2f(10)/2, VCLIP_PLAYER_HIT );
 
 	if ( Weapon_info[weapon->id].damage_radius ) {
@@ -2916,5 +2919,4 @@ void collide_object_with_wall( object * A, fix hitspeed, short hitseg, short hit
 		Error( "Unhandled object type hit wall in collide.c\n" );
 	}
 }
-
 

@@ -62,7 +62,7 @@
 #include "vers_id.h"
 
 #ifdef _WIN32
-#include <Windows.h>
+#include <windows.h>
 #include <wincrypt.h>
 #endif
 
@@ -1614,7 +1614,7 @@ void net_udp_receive_sequence_packet(ubyte *data, UDP_sequence_packet *seq, stru
 	
 	seq->type = data[0];						len++;
 	seq->token = GET_INTEL_INT(data + len); len += 4;  
-	memcpy(seq->player.callsign, &(data[len]), CALLSIGN_LEN+1);	len += CALLSIGN_LEN+1;
+	multi_copy_text(seq->player.callsign, &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
 	seq->player.connected = data[len];				len++;
 	memcpy (&(seq->player.rank),&(data[len]),1);			len++;
 	seq->player.color = data[len]; len++; 
@@ -1848,7 +1848,9 @@ net_udp_new_player(UDP_sequence_packet *their)
 
 	pnum = their->player.connected;
 
-	Assert(pnum >= 0);
+	if (pnum < 0 || pnum >= MAX_PLAYERS)
+		return;
+
 	Assert(pnum < Netgame.max_numplayers);
 	
 	if (Newdemo_state == ND_STATE_RECORDING) {
@@ -2022,7 +2024,7 @@ void net_udp_welcome_player(UDP_sequence_packet *their)
 		Netgame.observers[obsnum].LastPacketTime = timer_query();
 		Netgame.observers[obsnum].connected = 0; // Not yet connected, see net_udp_send_rejoin_sync
 		Netgame.observers[obsnum].protocol.udp.addr = their->player.protocol.udp.addr;
-		strncpy((char*) &Netgame.observers[obsnum].callsign, (char*) &their->player.callsign, 8);
+		memcpy(Netgame.observers[obsnum].callsign, their->player.callsign, CALLSIGN_LEN+1);
 
 		// Take them off the players' lists until then too, in case they give up
 		if (came_back)
@@ -3266,13 +3268,15 @@ void net_udp_send_game_info(struct _sockaddr sender_addr, ubyte info_upid, ubyte
 		buf[len] = Netgame.obs_min; len++;
 		buf[len] = Netgame.host_is_obs; len++;
 		buf[len] = Netgame.HomingUpdateRate; len++;
-		buf[len] = Netgame.RemoteHitSpark; len++;
+		buf[len] = 1; len++; // was Netgame.RemoteHitSpark
 		buf[len] = Netgame.AllowCustomModelsTextures; len++;
 		buf[len] = Netgame.ReducedFlash; len++;
 		buf[len] = Netgame.DisableGaussSplash; len++;
 		buf[len] = Netgame.PortalRules; len++;
 		buf[len] = Netgame.team_color[0];						len++;
 		buf[len] = Netgame.team_color[1];						len++;
+		buf[len] = Netgame.RebalancedWeapons; len++;
+		buf[len] = Netgame.NewSpawnAlgorithm; len++;
 
 		if(info_upid == UPID_SYNC) {
 			PUT_INTEL_INT(buf + len, player_token); len += 4;
@@ -3354,9 +3358,9 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		recv_game.program_iver[2] = GET_INTEL_SHORT(&(data[len]));			len += 2;
 		
 		recv_game.GameID = GET_INTEL_INT(&(data[len]));					len += 4;
-		memcpy(&recv_game.game_name, &(data[len]), NETGAME_NAME_LEN+1);			len += (NETGAME_NAME_LEN+1);
-		memcpy(&recv_game.mission_title, &(data[len]), MISSION_NAME_LEN+1);		len += (MISSION_NAME_LEN+1);
-		memcpy(&recv_game.mission_name, &(data[len]), 9);				len += 9;
+		multi_copy_text(recv_game.game_name, &(data[len]), NETGAME_NAME_LEN);			len += (NETGAME_NAME_LEN+1);
+		multi_copy_text(recv_game.mission_title, &(data[len]), MISSION_NAME_LEN);		len += (MISSION_NAME_LEN+1);
+		multi_copy_text(recv_game.mission_name, &(data[len]), 8);				len += 9;
 		recv_game.levelnum = GET_INTEL_INT(&(data[len]));				len += 4;
 		recv_game.gamemode = data[len];							len++;
 		recv_game.RefusePlayers = data[len];						len++;
@@ -3418,7 +3422,7 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.protocol.udp.program_iver[2] = GET_INTEL_SHORT(&(data[len]));		len += 2;
 		for (i = 0; i < MAX_PLAYERS+4; i++)
 		{
-			memcpy(&Netgame.players[i].callsign, &(data[len]), CALLSIGN_LEN+1);	len += CALLSIGN_LEN+1;
+			multi_copy_text(Netgame.players[i].callsign, &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
 			Netgame.players[i].connected = data[len];				len++;
 			Netgame.players[i].rank = data[len];					len++;
 			Netgame.players[i].color = data[len];                   len++; 
@@ -3440,9 +3444,9 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 				len += sizeof(struct _sockaddr);
 			}
 		}
-		memcpy(&Netgame.game_name, &(data[len]), NETGAME_NAME_LEN+1);			len += (NETGAME_NAME_LEN+1);
-		memcpy(&Netgame.mission_title, &(data[len]), MISSION_NAME_LEN+1);		len += (MISSION_NAME_LEN+1);
-		memcpy(&Netgame.mission_name, &(data[len]), 9);					len += 9;
+		multi_copy_text(Netgame.game_name, &(data[len]), NETGAME_NAME_LEN);			len += (NETGAME_NAME_LEN+1);
+		multi_copy_text(Netgame.mission_title, &(data[len]), MISSION_NAME_LEN);		len += (MISSION_NAME_LEN+1);
+		multi_copy_text(Netgame.mission_name, &(data[len]), 8);					len += 9;
 
 		Netgame.levelnum = GET_INTEL_INT(&(data[len]));					len += 4;
 		Netgame.gamemode = data[len];							len++;
@@ -3460,7 +3464,10 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.ShowEnemyNames = GET_INTEL_SHORT(&(data[len]));				len += 2;
 		Netgame.BrightPlayers = GET_INTEL_SHORT(&(data[len]));				len += 2;
 		len += 2; // Spawn invul -- no longer used, but don't break tools
-		memcpy(Netgame.team_name, &(data[len]), 2*(CALLSIGN_LEN+1));			len += 2*(CALLSIGN_LEN+1);
+		for (i = 0; i < 2; i++)
+		{
+			multi_copy_text(Netgame.team_name[i], &(data[len]), CALLSIGN_LEN);	len += CALLSIGN_LEN+1;
+		}
 		for (i = 0; i < MAX_PLAYERS; i++)
 		{
 			Netgame.locations[i] = GET_INTEL_INT(&(data[len]));			len += 4;
@@ -3515,17 +3522,21 @@ int net_udp_process_game_info(ubyte *data, int data_len, struct _sockaddr game_a
 		Netgame.AllowPreferredColors = data[len];                len++; 
 		Netgame.BornWithBurner = data[len];                len++; 		
 		Netgame.GaussAmmoStyle = data[len];                len++;
-		Netgame.OriginalD1Weapons = data[len];             len++; 
+		Netgame.OriginalD1Weapons = data[len];             len++;
 		Netgame.obs_min = data[len]; len++;
 		Netgame.host_is_obs = data[len]; len++;
 		Netgame.HomingUpdateRate = data[len]; len++;
-		Netgame.RemoteHitSpark = data[len]; len++;
+		len++; // was Netgame.RemoteHitSpark
 		Netgame.AllowCustomModelsTextures = data[len]; len++;
 		Netgame.ReducedFlash = data[len]; len++;
 		Netgame.DisableGaussSplash = data[len]; len++;
 		Netgame.PortalRules = data[len]; len++;
 		Netgame.team_color[0] = data[len];						len++;
 		Netgame.team_color[1] = data[len];						len++;
+		Netgame.RebalancedWeapons = data[len]; len++;
+		Netgame.NewSpawnAlgorithm = data[len]; len++;
+
+		multi_check_netgame(&Netgame);
 
 		if (Netgame.host_is_obs) {
 			multi_make_player_ghost(0);
@@ -4063,8 +4074,9 @@ static int opt_setpower,opt_playtime,opt_killgoal,opt_port,opt_marker_view,opt_l
 static int opt_difficulty,opt_packets,opt_shortpack,opt_bright, opt_show_names, opt_ffire, opt_retroproto, opt_respawnconcs, opt_allowcolor, opt_faircolors, opt_blackwhite;
 static int opt_primary_dup, opt_secondary_dup, opt_secondary_cap; 
 static int opt_spawn_no_invul, opt_spawn_short_invul, opt_spawn_long_invul, opt_spawn_preview; 
+static int opt_spawn_algorithm;
 static int opt_burner_spawn; 
-static int opt_allowprefcolor, opt_ow;
+static int opt_allowprefcolor, opt_ow, opt_rw;
 //static int opt_dark_smarts;
 static int opt_low_vulcan;
 static int opt_portal_rules;
@@ -4079,7 +4091,6 @@ static const struct { int rule; char *text; } Portal_options[] = {
 };
 static int opt_gauss_duplicating, opt_gauss_depleting, opt_gauss_steady_recharge, opt_gauss_steady_respawn; 
 static int opt_homing_update_rate;
-static int opt_remote_hit_spark;
 static int opt_allow_custom_models_textures;
 static int opt_reduced_flash;
 static int opt_disable_gauss_splash;
@@ -4116,9 +4127,9 @@ void net_udp_more_game_options ()
 	char HomingUpdateRateText[80];
 	
 #ifdef USE_TRACKER
-	newmenu_item m[56];
+	newmenu_item m[57];
 #else
-	newmenu_item m[55];
+	newmenu_item m[56];
 #endif
 
 	snprintf(packstring,sizeof(char)*4,"%d",Netgame.PacketsPerSec);
@@ -4177,6 +4188,8 @@ void net_udp_more_game_options ()
 	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Two Second Invuln"; m[opt].value = Netgame.SpawnStyle == SPAWN_STYLE_LONG_INVUL; m[opt].group = 0; opt++;
 	opt_spawn_preview = opt; 
 	m[opt].type = NM_TYPE_RADIO; m[opt].text = "Preview"; m[opt].value = Netgame.SpawnStyle == SPAWN_STYLE_PREVIEW; m[opt].group = 0; opt++;
+	opt_spawn_algorithm = opt;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Use New Spawn Location Algorithm"; m[opt].value = Netgame.NewSpawnAlgorithm; opt++;
 		
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
 
@@ -4196,7 +4209,10 @@ void net_udp_more_game_options ()
 	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Low Vulcan Ammo"; m[opt].value = Netgame.LowVulcan; opt++;	
 
 	opt_ow = opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Original D1 Weapons"; m[opt].value = Netgame.OriginalD1Weapons; opt++;	
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Original D1 Weapons"; m[opt].value = Netgame.OriginalD1Weapons; opt++;
+
+	opt_rw = opt;
+	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Rebalanced Weapons (beta)"; m[opt].value = Netgame.RebalancedWeapons; opt++;
 
 
 	m[opt].type = NM_TYPE_TEXT; m[opt].text = ""; opt++;
@@ -4273,9 +4289,6 @@ void net_udp_more_game_options ()
 	sprintf( HomingUpdateRateText, "Homing Update Rate: %d", Netgame.HomingUpdateRate);
 	m[opt].type = NM_TYPE_SLIDER; m[opt].value=max(0, Netgame.HomingUpdateRate - 20); m[opt].text= HomingUpdateRateText; m[opt].min_value=0; m[opt].max_value=10; opt++;
 
-	opt_remote_hit_spark=opt;
-	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Only Show Confirmed Hit Sparks"; m[opt].value = Netgame.RemoteHitSpark; opt++;
-
 	opt_allow_custom_models_textures=opt;
 	m[opt].type = NM_TYPE_CHECK; m[opt].text = "Allow custom models and textures"; m[opt].value = Netgame.AllowCustomModelsTextures; opt++;
 
@@ -4345,10 +4358,11 @@ menu:
 	Netgame.AllowPreferredColors = m[opt_allowprefcolor].value;
 	Netgame.OriginalD1Weapons = m[opt_ow].value;
 	Netgame.HomingUpdateRate = m[opt_homing_update_rate].value + 20;
-	Netgame.RemoteHitSpark = m[opt_remote_hit_spark].value;
 	Netgame.AllowCustomModelsTextures = m[opt_allow_custom_models_textures].value;
 	Netgame.ReducedFlash = m[opt_reduced_flash].value;
 	Netgame.DisableGaussSplash = m[opt_disable_gauss_splash].value;
+	Netgame.RebalancedWeapons = m[opt_rw].value;
+	Netgame.NewSpawnAlgorithm = m[opt_spawn_algorithm].value;
 	Netgame.PortalRules = 0;
 	for (i = 0; i < SDL_arraysize(Portal_options); i++)
 		if (m[opt_portal_rules + i].value)
@@ -4562,6 +4576,17 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 				else if (menus[opt->team_anarchy].value) {
 					Netgame.gamemode = NETGAME_TEAM_ANARCHY;
 				}
+				else if (menus[opt->capture].value)
+					Netgame.gamemode = NETGAME_CAPTURE_FLAG;
+				else if (HoardEquipped() && menus[opt->hoard].value)
+					Netgame.gamemode = NETGAME_HOARD;
+				else if (HoardEquipped() && menus[opt->team_hoard].value)
+					Netgame.gamemode = NETGAME_TEAM_HOARD;
+				else if( menus[opt->bounty].value )
+					Netgame.gamemode = NETGAME_BOUNTY;
+				// This checks for "type = anarchy" in the mission file and blocks those missions
+				// from being played with robots. Any new game modes that don't use robots should
+				// be added ABOVE this line.
 		 		else if (ANARCHY_ONLY_MISSION) {
 					int i = 0;
 		 			nm_messagebox(NULL, 1, TXT_OK, TXT_ANARCHY_ONLY_MISSION);
@@ -4574,14 +4599,6 @@ int net_udp_game_param_handler( newmenu *menu, d_event *event, param_opt *opt )
 					Netgame.gamemode = NETGAME_ROBOT_ANARCHY;
 				else if ( menus[opt->coop].value ) 
 					Netgame.gamemode = NETGAME_COOPERATIVE;
-				else if (menus[opt->capture].value)
-					Netgame.gamemode = NETGAME_CAPTURE_FLAG;
-				else if (HoardEquipped() && menus[opt->hoard].value)
-					Netgame.gamemode = NETGAME_HOARD;
-				else if (HoardEquipped() && menus[opt->team_hoard].value)
-					Netgame.gamemode = NETGAME_TEAM_HOARD;
-				else if( menus[opt->bounty].value )
-					Netgame.gamemode = NETGAME_BOUNTY;
 				else Int3(); // Invalid mode -- see Rob
 			}
 
@@ -4720,10 +4737,11 @@ void netgame_set_defaults()
 	Netgame.AllowPreferredColors = 0;
 	Netgame.OriginalD1Weapons = 0;
 	Netgame.HomingUpdateRate = 25;
-	Netgame.RemoteHitSpark = 0;
 	Netgame.AllowCustomModelsTextures = 0;
 	Netgame.ReducedFlash = 0;
 	Netgame.DisableGaussSplash = 0;
+	Netgame.RebalancedWeapons = 0;
+	Netgame.NewSpawnAlgorithm = 0;
 	Netgame.PortalRules = PORTALS_USUAL;
 
 #ifdef USE_TRACKER
@@ -5026,7 +5044,10 @@ net_udp_set_game_mode(int gamemode, ubyte join_as_obs)
 		Show_kill_list = 3;
 	}
 	else
+	{
 		Int3();
+		Game_mode = GM_NETWORK;
+	}
 
 	if(join_as_obs) {
 		Game_mode |= GM_OBSERVER;
@@ -5796,6 +5817,12 @@ int net_udp_do_join_game(ubyte join_as_obs)
 		}
 	}
 
+	if (Netgame.levelnum == 0 || Netgame.levelnum > Last_level || Netgame.levelnum < Last_secret_level)
+	{
+		nm_messagebox(NULL, 1, TXT_OK, TXT_NETLEVEL_NMATCH);
+		return 0;
+	}
+
 	if ( !HoardEquipped() && (Netgame.gamemode == NETGAME_HOARD || Netgame.gamemode == NETGAME_TEAM_HOARD) )
 	{
 		nm_messagebox(TXT_SORRY, 1, TXT_OK, "HOARD(.ham) not installed. You can't join.");
@@ -5925,7 +5952,7 @@ void net_udp_send_data(const ubyte * ptr, int len, int priority )
 	if (Endlevel_sequence)
 		return;
 
-	if ((UDP_MData.mbuf_size+len) > UPID_MDATA_BUF_SIZE )
+	if ((UDP_MData.mbuf_size+len) > UPID_MDATA_MAX_DATA )
 	{
 		check = ptr[0];
 		net_udp_send_mdata(0, timer_query());
@@ -5935,7 +5962,7 @@ void net_udp_send_data(const ubyte * ptr, int len, int priority )
 		(void)check;
 	}
 
-	Assert(UDP_MData.mbuf_size+len <= UPID_MDATA_BUF_SIZE);
+	Assert(UDP_MData.mbuf_size+len <= UPID_MDATA_MAX_DATA);
 
 	memcpy( &UDP_MData.mbuf[UDP_MData.mbuf_size], ptr, len );
 	UDP_MData.mbuf_size += len;
@@ -8012,14 +8039,14 @@ static int show_game_rules_handler(window *wind, d_event *event, netgame_info *n
 			y = 77;
 
 			gr_set_fontcolor(label_color,-1);
-			gr_printf( FSPACX( 25),FSPACY(y+ 0), "Confirmed Sparks:");
+			gr_printf( FSPACX( 25),FSPACY(y+ 0), "New Spawns:");
 			gr_printf( FSPACX( 25),FSPACY(y+ 6), "Custom Mods:");
 			gr_printf( FSPACX( 25),FSPACY(y+12), "No Gauss Splash:");
 			gr_printf( FSPACX(155),FSPACY(y+ 0), "Reduced Flash:");
 			gr_printf( FSPACX(155),FSPACY(y+ 6), "Gauss Ammo Style:");
 
 			gr_set_fontcolor(value_color,-1);
-			gr_printf( FSPACX(115),FSPACY(y+ 0), netgame->RemoteHitSpark?"ON":"OFF");
+			gr_printf( FSPACX(115),FSPACY(y+ 0), netgame->NewSpawnAlgorithm?"ON":"OFF");
 			gr_printf( FSPACX(115),FSPACY(y+ 6), netgame->AllowCustomModelsTextures?"ON":"OFF");
 			gr_printf( FSPACX(115),FSPACY(y+12), netgame->DisableGaussSplash?"ON":"OFF");
 			gr_printf( FSPACX(275),FSPACY(y+ 0), netgame->ReducedFlash?"ON":"OFF");
@@ -8145,7 +8172,7 @@ int net_udp_show_game_info()
 	info+=sprintf (info,"\nGame Mode: %s",gamemode < (sizeof(GMNames) / sizeof(GMNames[0])) ? GMNames[gamemode] : "INVALID");
 	info+=sprintf (info,"\nPlayers: %i/%i",netgame->numconnected,netgame->max_numplayers);
 
-	c=nm_messagebox1("WELCOME", (int (*)(newmenu *, d_event *, void *))show_game_info_handler, netgame, 3, "JOIN GAME", "OBSERVE", "GAME INFO", rinfo);
+	c=nm_messagebox1("WELCOME", (int (*)(newmenu *, d_event *, void *))show_game_info_handler, netgame, 3, "JOIN GAME", "OBSERVE", "GAME INFO", "%s", rinfo);
 	if (c==0)
 		return 1;
 	if (c == 1)

@@ -1,4 +1,4 @@
-# Builds Descent Warpdrive for Windows (32-bit, as stock 1.1 is) into build\main. With -Test, into build\test\main with the
+# Builds Descent Warpdrive for Windows (32-bit) into build\main. With -Test, into build\test\main with the
 # portal test in it (tool\test.ps1 runs that). With -D2, the same for Descent 2, in build\d2.
 param([switch]$Test, [switch]$D2)
 $ErrorActionPreference = 'Stop'

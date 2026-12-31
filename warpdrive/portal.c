@@ -1049,19 +1049,26 @@ void portal_reach(const vms_vector *from, int seg, vms_vector *to, fix most, con
 }
 #endif
 
+// How far apart these are: straight, or through a portal if that's shorter
+fix portal_dist(int user, const vms_vector *a, const vms_vector *b)
+{
+	fix nearest = vm_vec_dist((vms_vector *)a, (vms_vector *)b), dist;
+	int p, e;
+
+	for (p = 0; p < MAX_PLAYERS; p++)
+		for (e = 0; e < PORTAL_ENDS; e++)
+			if (Portals[p][e].active && Portals[p][!e].active && can_use(user, p)) {
+				dist = vm_vec_dist((vms_vector *)a, &Portals[p][e].pos) + vm_vec_dist(&Portals[p][!e].pos, (vms_vector *)b) - PORTAL_RADIUS*2;
+				if (dist < nearest)
+					nearest = max(dist, 0);
+			}
+	return nearest;
+}
+
 // Are these no further apart than this, straight or through a portal?
 int portal_within(int user, const vms_vector *a, const vms_vector *b, fix dist)
 {
-	int p, e;
-
-	if (vm_vec_dist((vms_vector *)a, (vms_vector *)b) <= dist)
-		return 1;
-	for (p = 0; p < MAX_PLAYERS; p++)
-		for (e = 0; e < PORTAL_ENDS; e++)
-			if (Portals[p][e].active && Portals[p][!e].active && can_use(user, p) &&
-				vm_vec_dist((vms_vector *)a, &Portals[p][e].pos) + vm_vec_dist(&Portals[p][!e].pos, (vms_vector *)b) <= dist + PORTAL_RADIUS*2)
-				return 1;
-	return 0;
+	return portal_dist(user, a, b) <= dist;
 }
 
 // ---------------------------------------------------------------------------------------------------------------------

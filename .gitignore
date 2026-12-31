@@ -64,3 +64,6 @@ d*x-rebirth
 /play/
 /build-linux/
 /build-mac/
+
+# fetch-deps.sh output
+thirdparty/deps/
